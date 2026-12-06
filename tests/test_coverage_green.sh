@@ -164,12 +164,23 @@ assert_eq "6" "$(_count "$counter")" \
 # -------------------------------------------------------------------------
 # CASE 5：凭据过期 ⇒ 必须重跑（免得「套件早就坏了」被一份陈凭据永久掩盖）
 # -------------------------------------------------------------------------
-# 取第一个 stamp：不用 `find | head`（head 命中即退，会把 find 打死成 141），
-# 改成纯 bash 取第一行。
+# 凭据按**树指纹**分文件：CASE 1 与 CASE 3 各留下一份（树 A / 树 B）。
+# 只作废「找到的第一份」的话，另一份仍然有效 ⇒ 复用它 ⇒ 这条判据取决于
+# `find` 的 readdir 顺序（x86 runner 恰好先给树 B 的，arm64 runner 先给树 A 的
+# ⇒ v1.9.0 发版现场只在 arm 上红）。作废**全部**：过期凭据必须重跑这件事，
+# 与「碰到哪一份」无关。
+# 不用 `find | head`（head 命中即退，会把 find 打死成 141）。
 __stamps=$(find "$cov_tmp" -name '*.stamp' -type f 2>/dev/null)
-stamp="${__stamps%%$'\n'*}"
-[ -n "$stamp" ] || _fail "the green stamp was not written"
-printf '%s\t%s\t%s\n' "$(cut -f1 "$stamp")" "$(cut -f2 "$stamp")" "$(($(date +%s) - 7200))" >"$stamp"
+[ -n "$__stamps" ] || _fail "the green stamp was not written"
+__expired=0
+while IFS= read -r stamp; do
+  [ -n "$stamp" ] || continue
+  printf '%s\t%s\t%s\n' "$(cut -f1 "$stamp")" "$(cut -f2 "$stamp")" "$(($(date +%s) - 7200))" >"$stamp"
+  __expired=$((__expired + 1))
+done <<EOF
+$__stamps
+EOF
+[ "$__expired" -ge 1 ] || _fail "no stamp was expired"
 _cov_run rc --branch --root "$root" --suite 'bash tests/run.sh' --guards '' --baseline "$base"
 err=$(cat "$COV_STDERR")
 assert_contains "$err" "running the suite on the untouched copy" \
