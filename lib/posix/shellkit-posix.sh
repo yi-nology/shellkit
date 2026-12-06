@@ -937,6 +937,42 @@ status_extra() {
 # 同时加载时后加载的那份会顶掉先加载的那份（语义一致，差别只在能不能拿到
 # 进程组）。按需只加载一份。
 
+# _sk_posix_proc_dir_trusted DIR —— 这个已经存在的目录能不能当运行时目录
+#
+#   只看「不是软链」不够：/tmp 是共享目录，攻击者可以先把目录建好（自己所有、777）
+#   ⇒ 我们 mkdir -p 对已存在的目录什么也不做 ⇒ pid 文件落在别人的目录里 ⇒
+#   他能改写内容（-1、别人的 pid）⇒ proc_stop 照单执行。
+#   判据：所有者是当前用户、组与其他人都不可写（只读放行：755 是 mkdir -p 的默认）。
+#
+#   用 ls -ldn 而不是 stat：stat 不是 POSIX 命令（设备侧 busybox 不一定有）；
+#   -n = 数字 uid/gid，不查用户名。只取前两个字段（权限位 / 数字 uid），
+#   目录名里有空格或通配符都不影响它们。
+_sk_posix_proc_dir_trusted() {
+  _sp_pdt_d="${1:-}"
+  _sp_pdt_uid=$(id -u 2>/dev/null) || return 1
+  [ -n "$_sp_pdt_uid" ] || return 1
+  # shellcheck disable=SC2012 # find 给不出「所有者 + 权限位」的可移植口径
+  # （GNU 的 -printf 不是 POSIX / busybox 都有；ls -ldn 是唯一可移植读法，
+  #  且这里只取前两个字段 —— 目录名里有空格、通配符都不参与解析）
+  _sp_pdt_meta=$(ls -ldn "$_sp_pdt_d" 2>/dev/null | awk '{ print $1 " " $3; exit }')
+  [ -n "$_sp_pdt_meta" ] || return 1
+  _sp_pdt_perm=${_sp_pdt_meta%% *}
+  _sp_pdt_owner=${_sp_pdt_meta#* }
+  # 至少 10 位（macOS 的 ls 会在权限位后加 @/+ 表示扩展属性/ACL，不能要求正好 10 位）
+  case "$_sp_pdt_perm" in
+    ??????????*) ;;
+    *) return 1 ;;
+  esac
+  # -n 被忽略（有些精简 ls）时第三列是用户名 ⇒ 两种写法都认，取不到就拒
+  [ "$_sp_pdt_owner" = "$_sp_pdt_uid" ] || [ "$_sp_pdt_owner" = "$(id -un 2>/dev/null)" ] || return 1
+  # 权限位是 d rwx rwx rwx：第 6 位是组写位，第 9 位是其他人写位
+  _sp_pdt_rest=${_sp_pdt_perm#?????}
+  case "$_sp_pdt_rest" in w*) return 1 ;; esac
+  _sp_pdt_rest=${_sp_pdt_perm#????????}
+  case "$_sp_pdt_rest" in w*) return 1 ;; esac
+  return 0
+}
+
 # _sk_posix_proc_dir —— 运行时目录（pid 文件与日志都在这儿）
 _sk_posix_proc_dir() {
   _sp_pd_dir="${SHELLKIT_PROC_DIR:-}"
@@ -954,6 +990,12 @@ _sk_posix_proc_dir() {
     }
     chmod 700 "$_sp_pd_dir" 2>/dev/null || true
   fi
+  # 「建得出来」不等于「可以信任」：目录可能本来就存在（别人建的）；
+  # 建完也要验 —— 建与验之间被抢先落一个同名目录，就是同一个洞。
+  if ! _sk_posix_proc_dir_trusted "$_sp_pd_dir"; then
+    log_error "refusing to use an unsafe runtime directory (must be owned by the current user and not writable by other users): $_sp_pd_dir"
+    return 3
+  fi
   printf '%s' "$_sp_pd_dir"
 }
 
@@ -963,6 +1005,19 @@ _sk_posix_proc_valid_name() {
   case "${1:-}" in
     '' | . | ..) return 1 ;;
     *[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# _sk_posix_proc_valid_pid PID —— pid 文件里的内容能不能当 pid 用（只认正整数）
+#
+#   pid 文件是磁盘上的状态：kill -0 -1 会成功（发给当前用户所有进程）
+#   ⇒ 「-1」会被判成「进程还活着」；随后 kill -TERM -1 会打掉调用方
+#   自己的所有进程。0（整个进程组）、带空格、空串同理，一律不当 pid 用。
+_sk_posix_proc_valid_pid() {
+  case "${1:-}" in
+    '' | *[!0-9]*) return 1 ;;
+    0*) return 1 ;;
   esac
   return 0
 }
@@ -1039,13 +1094,53 @@ _sk_posix_proc_state_is_dead() {
 #   查不到状态时退化成 kill -0（判据变粗：僵尸会被当成活着，pid 文件不会自动清）。
 _sk_posix_proc_alive() {
   _sp_pa_pid="${1:-}"
-  [ -n "$_sp_pa_pid" ] || return 1
+  # 先判内容再问内核：kill -0 对 -1 / 0 这种「不是 pid 的 pid」也会成功
+  _sk_posix_proc_valid_pid "$_sp_pa_pid" || return 1
   kill -0 "$_sp_pa_pid" 2>/dev/null || return 1
   _sp_pa_state=$(_sk_posix_proc_state "$_sp_pa_pid") || _sp_pa_state=""
   if [ -n "$_sp_pa_state" ] && _sk_posix_proc_state_is_dead "$_sp_pa_state"; then
     return 1
   fi
   return 0
+}
+
+# _sk_posix_proc_start_token PID —— 这个 pid 的启动标识（用来识别 pid 复用）
+#
+#   pid 会被复用：pid 文件里那个数字对应的进程死了之后，同一个 pid 可能落到
+#   别的进程上 ⇒ 只凭数字就 kill 会打到无关进程上。
+#     Linux     —— /proc/<pid>/stat 去掉 pid 与 comm 之后的第 20 段（启动滴答数）；
+#     BSD/macOS —— ps -o lstart=（LC_ALL=C 钉死措辞、TZ=UTC 钉住时区：
+#                  调用方中途改 TZ 不会让同一进程算出两个 token）。
+#   取不到返回 1 ⇒ 调用方退化成「只凭 pid」（老行为）。
+_sk_posix_proc_start_token() {
+  _sp_tok_pid="${1:-}"
+  _sk_posix_proc_valid_pid "$_sp_tok_pid" || return 1
+  _sp_tok_rest=$(sed 's/^.*) //' "/proc/$_sp_tok_pid/stat" 2>/dev/null || true)
+  if [ -n "$_sp_tok_rest" ]; then
+    # shellcheck disable=SC2086
+    set -- $_sp_tok_rest
+    if [ "$#" -ge 20 ]; then
+      printf 'lin:%s' "${20}"
+      return 0
+    fi
+  fi
+  _sp_tok_rest=$(LC_ALL=C TZ=UTC ps -o lstart= -p "$_sp_tok_pid" 2>/dev/null | tail -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  [ -n "$_sp_tok_rest" ] || return 1
+  printf 'ps:%s' "$_sp_tok_rest"
+}
+
+# _sk_posix_proc_identity_ok DIR NAME PID —— pid 文件里那个 pid 还是当初那一个进程吗
+#
+#   身份文件不存在（老版本起的进程）或读不出启动标识 ⇒ 判不了 ⇒ 放行（老行为）；
+#   判得了就必须逐字相同，不同就是 pid 被复用 ⇒ 调用方不许 kill。
+_sk_posix_proc_identity_ok() {
+  _sp_ido_dir="${1:-}"
+  _sp_ido_name="${2:-}"
+  _sp_ido_pid="${3:-}"
+  _sp_ido_rec=$(cat "$_sp_ido_dir/$_sp_ido_name.start" 2>/dev/null || true)
+  [ -n "$_sp_ido_rec" ] || return 0
+  _sp_ido_cur=$(_sk_posix_proc_start_token "$_sp_ido_pid") || return 0
+  [ "$_sp_ido_rec" = "$_sp_ido_cur" ]
 }
 
 # _sk_posix_proc_pgid PID —— 这个进程的进程组 id
@@ -1206,6 +1301,7 @@ proc_start() {
   fi
   _sp_s_dir=$(_sk_posix_proc_dir) || return 3
   _sp_s_pidfile="$_sp_s_dir/$_sp_s_name.pid"
+  _sp_s_idfile="$_sp_s_dir/$_sp_s_name.start"
   _sp_s_logfile="$_sp_s_dir/$_sp_s_name.log"
   if [ -L "$_sp_s_pidfile" ]; then
     log_error "refusing to write through a symlink: $_sp_s_pidfile"
@@ -1214,12 +1310,14 @@ proc_start() {
   # 已经在跑 ⇒ 不再拉第二份（两份进程抢同一个端口）
   if [ -f "$_sp_s_pidfile" ]; then
     _sp_s_old=$(cat "$_sp_s_pidfile" 2>/dev/null || true)
-    if _sk_posix_proc_alive "$_sp_s_old"; then
+    # 「还活着」还不够：那个 pid 可能已经被别人复用了 —— 复用后 kill 会打到无关进程
+    if _sk_posix_proc_alive "$_sp_s_old" &&
+      _sk_posix_proc_identity_ok "$_sp_s_dir" "$_sp_s_name" "$_sp_s_old"; then
       log_error "the process is already running: $_sp_s_name ($_sp_s_old)"
       return 3
     fi
-    # 僵尸 pid 文件：清掉，否则下次 start 会误判「已经在跑」
-    rm -f "$_sp_s_pidfile" 2>/dev/null || true
+    # 僵尸 pid 文件 / 复用后的旧 pid：清掉，否则下次 start 会误判「已经在跑」
+    rm -f "$_sp_s_pidfile" "$_sp_s_idfile" 2>/dev/null || true
   fi
   _sk_posix_proc_spawn "$_sp_s_pidfile" "$_sp_s_logfile" "$@" || return 1
   # 等 pid 文件落地（子进程写的）：最多 5 秒
@@ -1234,11 +1332,22 @@ proc_start() {
   _sp_s_pid=$(cat "$_sp_s_pidfile" 2>/dev/null || true)
   case "$_sp_s_pid" in
     '' | *[!0-9]*)
-      rm -f "$_sp_s_pidfile" 2>/dev/null || true
+      rm -f "$_sp_s_pidfile" "$_sp_s_idfile" 2>/dev/null || true
       log_error "the process did not report its pid: $_sp_s_name"
       return 1
       ;;
   esac
+  # 启动标识在**判活之前**取：之后进程可能被系统回收、pid 被复用
+  _sp_s_token=$(_sk_posix_proc_start_token "$_sp_s_pid") || _sp_s_token=""
+  if [ -n "$_sp_s_token" ]; then
+    if ! printf '%s\n' "$_sp_s_token" >"$_sp_s_idfile.tmp" 2>/dev/null ||
+      ! mv -f "$_sp_s_idfile.tmp" "$_sp_s_idfile" 2>/dev/null; then
+      rm -f "$_sp_s_idfile.tmp" 2>/dev/null || true
+      log_warn "cannot record the process start time; the pid is the only identity: $_sp_s_name"
+    fi
+  else
+    rm -f "$_sp_s_idfile" 2>/dev/null || true
+  fi
   # 拉起来就退出（命令本身有问题：不存在、参数错、立刻崩）⇒ 明确报错
   _sk_posix_sleep_frac 0.3
   if ! _sk_posix_proc_alive "$_sp_s_pid"; then
@@ -1250,7 +1359,7 @@ proc_start() {
     else
       kill -TERM "$_sp_s_pid" 2>/dev/null || true
     fi
-    rm -f "$_sp_s_pidfile" 2>/dev/null || true
+    rm -f "$_sp_s_pidfile" "$_sp_s_idfile" 2>/dev/null || true
     log_error "the process exited immediately: $_sp_s_name (see $_sp_s_logfile)"
     return 1
   fi
@@ -1278,11 +1387,24 @@ proc_stop() {
   fi
   _sp_st_dir=$(_sk_posix_proc_dir) || return 3
   _sp_st_pidfile="$_sp_st_dir/$_sp_st_name.pid"
+  _sp_st_idfile="$_sp_st_dir/$_sp_st_name.start"
   # 没有 pid 文件 ⇒ 没在跑（停一个没跑的东西是成功，不是错误）
   [ -f "$_sp_st_pidfile" ] || return 0
   _sp_st_pid=$(cat "$_sp_st_pidfile" 2>/dev/null || true)
+  # 文件的**内容**不可信：不是正整数就当没有（kill -0 -1 会成功 ⇒ 判成「活着」）
+  if ! _sk_posix_proc_valid_pid "$_sp_st_pid"; then
+    log_warn "the pid file does not contain a valid pid; removing it: $_sp_st_pidfile"
+    rm -f "$_sp_st_pidfile" "$_sp_st_idfile" 2>/dev/null || true
+    return 0
+  fi
+  # 是正整数也还不够：那个 pid 可能已经被别的进程复用
+  if ! _sk_posix_proc_identity_ok "$_sp_st_dir" "$_sp_st_name" "$_sp_st_pid"; then
+    log_warn "the recorded pid now belongs to another process; not stopping it: $_sp_st_name ($_sp_st_pid)"
+    rm -f "$_sp_st_pidfile" "$_sp_st_idfile" 2>/dev/null || true
+    return 0
+  fi
   if ! _sk_posix_proc_alive "$_sp_st_pid"; then
-    rm -f "$_sp_st_pidfile" 2>/dev/null || true
+    rm -f "$_sp_st_pidfile" "$_sp_st_idfile" 2>/dev/null || true
     return 0
   fi
   _sp_st_pgid=$(_sk_posix_proc_group_of "$_sp_st_pid") || _sp_st_pgid=""
@@ -1331,7 +1453,7 @@ proc_stop() {
       return 3
     fi
   fi
-  rm -f "$_sp_st_pidfile" 2>/dev/null || true
+  rm -f "$_sp_st_pidfile" "$_sp_st_idfile" 2>/dev/null || true
   return 0
 }
 
@@ -1353,12 +1475,19 @@ proc_is_running() {
   fi
   _sp_ir_dir=$(_sk_posix_proc_dir) || return 3
   _sp_ir_pidfile="$_sp_ir_dir/$_sp_ir_name.pid"
+  _sp_ir_idfile="$_sp_ir_dir/$_sp_ir_name.start"
   [ -f "$_sp_ir_pidfile" ] || return 1
   _sp_ir_pid=$(cat "$_sp_ir_pidfile" 2>/dev/null || true)
+  # 内容不是正整数 / pid 已被复用 ⇒ 都不是「我们的进程还在跑」
+  if ! _sk_posix_proc_valid_pid "$_sp_ir_pid" ||
+    ! _sk_posix_proc_identity_ok "$_sp_ir_dir" "$_sp_ir_name" "$_sp_ir_pid"; then
+    rm -f "$_sp_ir_pidfile" "$_sp_ir_idfile" 2>/dev/null || true
+    return 1
+  fi
   if _sk_posix_proc_alive "$_sp_ir_pid"; then
     return 0
   fi
-  rm -f "$_sp_ir_pidfile" 2>/dev/null || true
+  rm -f "$_sp_ir_pidfile" "$_sp_ir_idfile" 2>/dev/null || true
   return 1
 }
 

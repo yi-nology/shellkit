@@ -124,10 +124,14 @@ _sk_msg_lookup_shellkit() {
     'Unsupported package manager') printf '%s' '不支援的套件管理器' ;;
     'refusing to use a symlinked runtime directory') printf '%s' '拒絕使用符號連結指向的執行時目錄' ;;
     'cannot create the runtime directory') printf '%s' '建不出執行時目錄' ;;
+    'refusing to use an unsafe runtime directory (must be owned by the current user and not writable by other users)') printf '%s' '拒絕使用不安全的執行時目錄（必須屬於目前使用者，且群組與其他使用者不可寫）' ;;
     'invalid process name') printf '%s' '進程名非法' ;;
     'the process is already running') printf '%s' '進程已經在跑' ;;
     'the process group is unavailable; only the main process can be stopped') printf '%s' '進程組不可用：只能停主進程' ;;
+    'cannot record the process start time; the pid is the only identity') printf '%s' '無法記錄進程啟動識別：只能憑 pid 識別' ;;
     'the process exited immediately') printf '%s' '進程立刻退出了' ;;
+    'the pid file does not contain a valid pid; removing it') printf '%s' 'pid 檔案裡不是合法 pid，已刪除' ;;
+    'the recorded pid now belongs to another process; not stopping it') printf '%s' '記錄的 pid 現在屬於另一個進程，不再停止它' ;;
     'cannot stop the process') printf '%s' '停不掉這個進程' ;;
     'invalid interval') printf '%s' '間隔非法' ;;
     'invalid backoff') printf '%s' '退避上限非法' ;;

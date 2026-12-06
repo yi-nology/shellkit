@@ -229,7 +229,13 @@ _sk_archive_merge() {
   [ -d "$__src" ] || return 0
   [ -d "$__dst" ] || return 1
   __list=$(mktemp "${TMPDIR:-/tmp}/shellkit-archive-merge.XXXXXX") || return 1
-  find "$__src" -mindepth 1 -maxdepth 1 -print0 >"$__list" 2>/dev/null
+  # find 的退出码必须查：枚举失败时列表是**空的** ⇒ 下面的循环一条也进不去 ⇒
+  # 以前这里照样 return 0 报成功 ⇒ 调用方（archive_extract）会 rm -rf 掉旧目录
+  # ⇒ 旧文件永久丢失，而退出码说「装好了」（静默失效）。
+  if ! find "$__src" -mindepth 1 -maxdepth 1 -print0 >"$__list" 2>/dev/null; then
+    rm -f "$__list"
+    return 1
+  fi
   while IFS= read -r -d '' __e; do
     [ -n "$__e" ] || continue
     __name=${__e##*/}

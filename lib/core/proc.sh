@@ -25,9 +25,43 @@
 # 状态从 /proc/<pid>/stat 读。两份**不要同时加载**（同名 ⇒ 后定义覆盖先定义），
 # 能力清单 lib/posix/capabilities.tsv 里逐条写着限制。
 
+# _sk_proc_dir_trusted DIR —— 这个**已经存在**的目录能不能当运行时目录
+#
+#   只看「不是软链」不够：/tmp 是共享目录，攻击者可以**先把目录建好**
+#   （自己所有、777）⇒ 我们 mkdir -p 对已存在的目录什么也不做 ⇒ pid 文件
+#   落在别人的目录里 ⇒ 他能改写内容（-1、别人的 pid），而 proc_stop 会照单执行。
+#   判据三条：所有者是当前用户、组与其他人都**不可写**、取不到属性就不可信。
+#   （只读权限放行：755 是 mkdir -p 的默认结果，pid 文件本身是 600。）
+# @exitcode 0 可信；1 不可信
+_sk_proc_dir_trusted() {
+  local __d="${1:-}" __uid __owner __mode __perm __gw __ow
+  __uid=$(id -u 2>/dev/null) || return 1
+  [ -n "$__uid" ] || return 1
+  __owner=$(stat -c '%u' "$__d" 2>/dev/null) || __owner=$(stat -f '%u' "$__d" 2>/dev/null) || return 1
+  [ "$__owner" = "$__uid" ] || return 1
+  __mode=$(stat -c '%a' "$__d" 2>/dev/null) || __mode=$(stat -f '%Lp' "$__d" 2>/dev/null) || __mode=""
+  case "$__mode" in
+    '' | *[!0-7]*) return 1 ;;
+  esac
+  [ "${#__mode}" -ge 3 ] || return 1
+  # 只取最后三位（BSD 的 %Lp 可能带 setuid 位，形状是 4 位）
+  __perm=${__mode#"${__mode%???}"}
+  __gw=${__perm#?}
+  __gw=${__gw%?}
+  __ow=${__perm#??}
+  # 字面量而不是区间：区间按 locale 的排序规则解释（坑 26）
+  case "$__gw" in
+    2 | 3 | 6 | 7) return 1 ;;
+  esac
+  case "$__ow" in
+    2 | 3 | 6 | 7) return 1 ;;
+  esac
+  return 0
+}
+
 # _sk_proc_dir —— 运行时目录（pid 文件与日志都在这儿）
 # @exitcode 0 成功（stdout 是目录）
-# @exitcode 3 建不出来 / 是软链
+# @exitcode 3 建不出来 / 是软链 / 不是当前用户所有、或组/其他人可写
 _sk_proc_dir() {
   local __d="${SHELLKIT_PROC_DIR:-}"
   if [ -z "$__d" ]; then
@@ -44,6 +78,12 @@ _sk_proc_dir() {
     }
     chmod 700 "$__d" 2>/dev/null || true
   fi
+  # 「建得出来」不等于「可以信任」：目录可能本来就存在（别人建的）。
+  # 建完也要验 —— 建与验之间被抢先落一个同名目录，就是同一个洞。
+  if ! _sk_proc_dir_trusted "$__d"; then
+    log_error "$(_t 'refusing to use an unsafe runtime directory (must be owned by the current user and not writable by other users)'): $__d"
+    return "$SK_PRECOND"
+  fi
   printf '%s' "$__d"
 }
 
@@ -54,6 +94,22 @@ _sk_proc_valid_name() {
   case "${1:-}" in
     '' | . | ..) return 1 ;;
     *[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# _sk_proc_valid_pid PID —— pid 文件里的**内容**能不能当 pid 用
+#
+#   pid 文件是磁盘上的状态，不是我们手里的变量：内容必须**只**是正整数。
+#   一个 `-1` 就够出事：kill -0 -1 表示「对当前用户能发信号的所有进程查一次」
+#   ⇒ 成功返回 0 ⇒ _sk_proc_alive 判成「还活着」；接着 proc_stop 的 `kill -TERM -1`
+#   会把**调用方自己的所有进程**一起打掉（含调用方）。
+#   `0` 同样危险（kill 0 = 发给整个进程组），`12 34`、`abc`、空串都不该被当成 pid。
+# @exitcode 0 合法；1 非法
+_sk_proc_valid_pid() {
+  case "${1:-}" in
+    '' | *[!0-9]*) return 1 ;;
+    0*) return 1 ;;
   esac
   return 0
 }
@@ -76,7 +132,8 @@ _sk_proc_valid_name() {
 # @exitcode 0 活着；1 没了
 _sk_proc_alive() {
   local __pid="${1:-}" __st
-  [ -n "$__pid" ] || return 1
+  # 先判内容再问内核：kill -0 对 -1 / 0 这种「不是 pid 的 pid」也会成功
+  _sk_proc_valid_pid "$__pid" || return 1
   kill -0 "$__pid" 2>/dev/null || return 1
   __st=$(ps -o stat= -p "$__pid" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
   case "$__st" in
@@ -108,7 +165,7 @@ _sk_proc_self_pgid() {
 # @exitcode 0 可以整组停（stdout 是 pgid）；1 不行
 _sk_proc_group_of() {
   local __pid="${1:-}" __pgid __self
-  [ -n "$__pid" ] || return 1
+  _sk_proc_valid_pid "$__pid" || return 1
   __pgid=$(ps -o pgid= -p "$__pid" 2>/dev/null | tr -d '[:space:]')
   [ -n "$__pgid" ] || return 1
   [ "$__pgid" = "$__pid" ] || return 1
@@ -152,6 +209,59 @@ _sk_proc_pid_file() {
   printf '%s/%s.pid' "${1:-}" "${2:-}"
 }
 
+# _sk_proc_id_file DIR NAME —— 身份文件路径（记录启动标识，用来识别 pid 复用）
+#   为什么不塞进 pid 文件：pid 文件是**既有约定**（单行数字，用户与脚本会 cat 它）
+#   ⇒ 加内容等于改格式；单开一个文件是纯增量，老版本起的进程没有它也能停。
+# @exitcode 0 总是成功（stdout 是路径）
+_sk_proc_id_file() {
+  printf '%s/%s.start' "${1:-}" "${2:-}"
+}
+
+# _sk_proc_start_token PID —— 这个 pid 的「启动标识」
+#
+#   pid 会被复用：pid 文件里那个数字对应的进程死了之后，同一个 pid 可能落到
+#   别的进程上 ⇒ 只凭数字就 kill 会打到无关进程上。启动标识是「这个 pid 这一次
+#   启动」留下的痕迹，pid 被复用后必然不同。
+#
+#   取法按平台分叉（不能把 Linux 的判断直接搬到 macOS）：
+#     Linux     —— /proc/<pid>/stat 的第 20 段（去掉 pid 与 comm 之后）：
+#                  开机以来的时钟滴答数；
+#     BSD/macOS —— ps -o lstart=（LC_ALL=C 钉死措辞、TZ=UTC 钉住时区：
+#                  lstart 是给人看的文本，措辞随 locale 变、时间随时区变 ⇒
+#                  不钉死就会出现「同一进程两个 token」⇒ 自己起的进程反而停不掉）。
+#                  精度到秒 ⇒ 同一秒内被复用的 pid 认不出来（已知边界）。
+#   取不到返回 1：调用方据此退化成「只凭 pid」（老行为），不新增失败面。
+# @exitcode 0 成功（stdout 是 token）；1 取不到
+_sk_proc_start_token() {
+  local __pid="${1:-}" __rest
+  _sk_proc_valid_pid "$__pid" || return 1
+  __rest=$(sed 's/^.*) //' "/proc/$__pid/stat" 2>/dev/null || true)
+  if [ -n "$__rest" ]; then
+    # shellcheck disable=SC2086
+    set -- $__rest
+    if [ "$#" -ge 20 ]; then
+      printf 'lin:%s' "${20}"
+      return 0
+    fi
+  fi
+  __rest=$(LC_ALL=C TZ=UTC ps -o lstart= -p "$__pid" 2>/dev/null | tail -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  [ -n "$__rest" ] || return 1
+  printf 'ps:%s' "$__rest"
+}
+
+# _sk_proc_identity_ok DIR NAME PID —— pid 文件里那个 pid 还是当初那一个进程吗
+#
+#   身份文件不存在（老版本起的进程）或读不出启动标识 ⇒ 判不了 ⇒ 放行（老行为）。
+#   判得了就必须逐字相同：不同就是「pid 被复用了」⇒ 调用方不许 kill。
+# @exitcode 0 是同一个（或判不了）；1 不是
+_sk_proc_identity_ok() {
+  local __dir="${1:-}" __name="${2:-}" __pid="${3:-}" __rec __cur
+  __rec=$(cat "$(_sk_proc_id_file "$__dir" "$__name")" 2>/dev/null || true)
+  [ -n "$__rec" ] || return 0
+  __cur=$(_sk_proc_start_token "$__pid") || return 0
+  [ "$__rec" = "$__cur" ]
+}
+
 # proc_start NAME COMMAND... —— 后台拉起一个进程组
 #
 # 脱离终端：nohup 忽略 SIGHUP + 标准输入接 /dev/null + 作业控制让它自带进程组。
@@ -164,7 +274,7 @@ _sk_proc_pid_file() {
 # @exitcode 1 拉起失败（命令自己起不来）
 # @stability stable
 proc_start() {
-  local __name="${1:-}" __dir __pidfile __logfile __pid __pgid __had_m=0
+  local __name="${1:-}" __dir __pidfile __idfile __logfile __pid __pgid __token __had_m=0
   _sk_need_args "$#" 2 "proc_start NAME COMMAND..." || return $?
   __name=$1
   shift
@@ -177,6 +287,7 @@ proc_start() {
   fi
   __dir=$(_sk_proc_dir) || return $?
   __pidfile=$(_sk_proc_pid_file "$__dir" "$__name")
+  __idfile=$(_sk_proc_id_file "$__dir" "$__name")
   __logfile="$__dir/$__name.log"
   # 路径边界守卫：pid 文件是 <name>.pid，名字已校验过（不含 / 与 ..）
   if ! _sk_fs_rel_safe "$__name.pid"; then
@@ -190,12 +301,13 @@ proc_start() {
   # 已经在跑 ⇒ 不再拉第二份（两份进程抢同一个端口）
   if [ -f "$__pidfile" ]; then
     __pid=$(cat "$__pidfile" 2>/dev/null || true)
-    if _sk_proc_alive "$__pid"; then
+    # 「还活着」还不够：那个 pid 可能已经被别人复用了 —— 复用后 kill 会打到无关进程
+    if _sk_proc_alive "$__pid" && _sk_proc_identity_ok "$__dir" "$__name" "$__pid"; then
       log_error "$(_t 'the process is already running'): $__name ($__pid)"
       return "$SK_PRECOND"
     fi
-    # 僵尸 pid 文件：清掉，否则下次 start 会误判「已经在跑」
-    rm -f "$__pidfile" 2>/dev/null || true
+    # 僵尸 pid 文件 / 复用后的旧 pid：清掉，否则下次 start 会误判「已经在跑」
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
   fi
   # 作业控制：后台任务自带进程组（组 id = 它的 pid）⇒ 整组停止才做得到
   case "$-" in
@@ -212,10 +324,20 @@ proc_start() {
   if [ -z "$__pgid" ] || [ "$__pgid" != "$__pid" ]; then
     log_warn "$(_t 'the process group is unavailable; only the main process can be stopped'): $__name"
   fi
+  # 启动标识在写 pid 文件之前取：之后进程可能已经被系统回收、pid 被复用
+  __token=$(_sk_proc_start_token "$__pid") || __token=""
   if ! fs_atomic_write "$__pidfile" "$__pid
 " 600; then
     kill "$__pid" 2>/dev/null || true
+    rm -f "$__idfile" 2>/dev/null || true
     return 1
+  fi
+  # 身份文件是纯增量：写不进去不影响启动（退化成「只凭 pid」的老行为），但要出声
+  if [ -n "$__token" ]; then
+    fs_atomic_write "$__idfile" "$__token
+" 600 || log_warn "$(_t 'cannot record the process start time; the pid is the only identity'): $__name"
+  else
+    rm -f "$__idfile" 2>/dev/null || true
   fi
   # 拉起来就退出（命令本身有问题：不存在、参数错、立刻崩）⇒ 明确报错
   sleep 0.3
@@ -228,7 +350,7 @@ proc_start() {
     else
       kill -TERM "$__pid" 2>/dev/null || true
     fi
-    rm -f "$__pidfile" 2>/dev/null || true
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
     log_error "$(_t 'the process exited immediately'): $__name (see $__logfile)"
     return 1
   fi
@@ -250,7 +372,7 @@ proc_start() {
 # @exitcode 3 停不掉（TERM 与 KILL 之后还在）
 # @stability stable
 proc_stop() {
-  local __name="${1:-}" __dir __pidfile __pid __pgid __i=0 __alive=0
+  local __name="${1:-}" __dir __pidfile __idfile __pid __pgid __i=0 __alive=0
   _sk_need_args "$#" 1 "proc_stop NAME" || return $?
   __name=$1
   if ! _sk_proc_valid_name "$__name"; then
@@ -259,11 +381,25 @@ proc_stop() {
   fi
   __dir=$(_sk_proc_dir) || return $?
   __pidfile=$(_sk_proc_pid_file "$__dir" "$__name")
+  __idfile=$(_sk_proc_id_file "$__dir" "$__name")
   # 没有 pid 文件 ⇒ 没在跑（停一个没跑的东西是成功，不是错误）
   [ -f "$__pidfile" ] || return 0
   __pid=$(cat "$__pidfile" 2>/dev/null || true)
+  # 文件的**内容**不可信：不是正整数就当没有（kill -0 -1 会成功 ⇒ 判成「活着」，
+  # 随后 kill -TERM -1 会打掉调用方自己的所有进程）
+  if ! _sk_proc_valid_pid "$__pid"; then
+    log_warn "$(_t 'the pid file does not contain a valid pid; removing it'): $__pidfile"
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
+    return 0
+  fi
+  # 是正整数也还不够：那个 pid 可能已经被别的进程复用
+  if ! _sk_proc_identity_ok "$__dir" "$__name" "$__pid"; then
+    log_warn "$(_t 'the recorded pid now belongs to another process; not stopping it'): $__name ($__pid)"
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
+    return 0
+  fi
   if ! _sk_proc_alive "$__pid"; then
-    rm -f "$__pidfile" 2>/dev/null || true
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
     return 0
   fi
   __pgid=$(_sk_proc_group_of "$__pid") || __pgid=""
@@ -311,7 +447,7 @@ proc_stop() {
       return "$SK_PRECOND"
     fi
   fi
-  rm -f "$__pidfile" 2>/dev/null || true
+  rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
   return 0
 }
 
@@ -326,7 +462,7 @@ proc_stop() {
 # @exitcode 3 运行目录不可用
 # @stability stable
 proc_is_running() {
-  local __name="${1:-}" __dir __pidfile __pid
+  local __name="${1:-}" __dir __pidfile __idfile __pid
   _sk_need_args "$#" 1 "proc_is_running NAME" || return $?
   __name=$1
   if ! _sk_proc_valid_name "$__name"; then
@@ -335,12 +471,18 @@ proc_is_running() {
   fi
   __dir=$(_sk_proc_dir) || return $?
   __pidfile=$(_sk_proc_pid_file "$__dir" "$__name")
+  __idfile=$(_sk_proc_id_file "$__dir" "$__name")
   [ -f "$__pidfile" ] || return 1
   __pid=$(cat "$__pidfile" 2>/dev/null || true)
+  # 内容不是正整数 / pid 已被复用 ⇒ 都不是「我们的进程还在跑」
+  if ! _sk_proc_valid_pid "$__pid" || ! _sk_proc_identity_ok "$__dir" "$__name" "$__pid"; then
+    rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
+    return 1
+  fi
   if _sk_proc_alive "$__pid"; then
     return 0
   fi
-  rm -f "$__pidfile" 2>/dev/null || true
+  rm -f "$__pidfile" "$__idfile" 2>/dev/null || true
   return 1
 }
 

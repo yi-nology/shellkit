@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: shellkit 1.8.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 03:02+0800\n"
+"POT-Creation-Date: 2026-12-06 01:47+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -382,6 +382,11 @@ msgstr ""
 msgid "cannot create the runtime directory"
 msgstr ""
 
+msgid ""
+"refusing to use an unsafe runtime directory (must be owned by the current "
+"user and not writable by other users)"
+msgstr ""
+
 msgid "invalid process name"
 msgstr ""
 
@@ -391,7 +396,16 @@ msgstr ""
 msgid "the process group is unavailable; only the main process can be stopped"
 msgstr ""
 
+msgid "cannot record the process start time; the pid is the only identity"
+msgstr ""
+
 msgid "the process exited immediately"
+msgstr ""
+
+msgid "the pid file does not contain a valid pid; removing it"
+msgstr ""
+
+msgid "the recorded pid now belongs to another process; not stopping it"
 msgstr ""
 
 msgid "cannot stop the process"

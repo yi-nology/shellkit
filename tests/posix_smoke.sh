@@ -183,6 +183,97 @@ if [ -f "$PROCDIR/stale.pid" ]; then
   smoke_fail "a stale pid file must be cleaned up"
 fi
 
+# ---- CASE 7c：pid 文件内容不是正整数 ⇒ 绝不当 pid 用 ----
+#
+#   kill -0 -1 对「当前用户能发信号的全部进程」成功 ⇒ 旧实现判成「活着」⇒
+#   随后 kill -TERM -1 会把调用方自己的所有进程一起打掉。
+if _sk_posix_proc_alive -1; then
+  smoke_fail "-1 is not a pid: kill -0 -1 addresses every process of the user"
+fi
+if _sk_posix_proc_alive 0; then
+  smoke_fail "0 is not a pid: kill -0 0 addresses the whole process group"
+fi
+for _bad in -1 0 abc "12 34"; do
+  printf '%s\n' "$_bad" >"$PROCDIR/badpid.pid"
+  proc_is_running badpid
+  RC=$?
+  if [ "$RC" != "1" ]; then
+    smoke_fail "a pid file whose content is not a pid must be reported as not running (got $RC, content: $_bad)"
+  fi
+  if [ -f "$PROCDIR/badpid.pid" ]; then
+    smoke_fail "a pid file whose content is not a pid must be cleaned up (content: $_bad)"
+  fi
+  printf '%s\n' "$_bad" >"$PROCDIR/badpid.pid"
+  proc_stop badpid
+  RC=$?
+  if [ "$RC" != "0" ]; then
+    smoke_fail "proc_stop must report success for a pid file whose content is not a pid (got $RC)"
+  fi
+done
+
+# ---- CASE 7d：运行目录不可信 ⇒ 拒绝 ----
+#
+#   别人先把目录建好（自己所有、777）⇒ mkdir -p 什么也不做 ⇒ pid 文件落在
+#   他的目录里 ⇒ 他能改写内容。判据承重：去掉 _sk_posix_proc_dir 里那次
+#   _sk_posix_proc_dir_trusted 调用 ⇒ 下面的拒绝必须变红。
+PSAVEDIR=$SHELLKIT_PROC_DIR
+UNSAFE="$TMP/unsafe-proc"
+mkdir -p "$UNSAFE"
+chmod 777 "$UNSAFE"
+SHELLKIT_PROC_DIR="$UNSAFE"
+proc_start unsafe1 sh -c 'sleep 300' 2>/dev/null
+RC=$?
+if [ "$RC" != "3" ]; then
+  smoke_fail "an unsafe runtime directory must be refused (got $RC)"
+fi
+if [ -f "$UNSAFE/unsafe1.pid" ]; then
+  smoke_fail "nothing may be written into a runtime directory that is not ours"
+fi
+chmod 755 "$UNSAFE"
+proc_is_running unsafe1
+RC=$?
+if [ "$RC" != "1" ]; then
+  smoke_fail "a safe runtime directory (755) must be accepted (got $RC)"
+fi
+SHELLKIT_PROC_DIR="$PSAVEDIR"
+
+# ---- CASE 7e：pid 被复用（身份不符）⇒ 不许 kill ----
+sleep 60 &
+CANARY=$!
+CTOK=$(_sk_posix_proc_start_token "$CANARY") || CTOK=""
+if [ -n "$CTOK" ]; then
+  printf '%s\n' "$CANARY" >"$PROCDIR/reused.pid"
+  printf 'lin:not-this-process\n' >"$PROCDIR/reused.start"
+  proc_stop reused
+  RC=$?
+  if [ "$RC" != "0" ]; then
+    smoke_fail "stopping a pid whose identity does not match must report success (got $RC)"
+  fi
+  if ! kill -0 "$CANARY" 2>/dev/null; then
+    smoke_fail "a pid whose identity does not match must not be killed (pid reuse)"
+  fi
+  if [ -f "$PROCDIR/reused.start" ]; then
+    smoke_fail "the identity file must be removed together with the pid file"
+  fi
+  # 反过来：自己的进程必须写身份文件、身份对得上时必须停得掉
+  proc_start idp sh -c 'sleep 300' 2>/dev/null
+  if [ ! -s "$PROCDIR/idp.start" ]; then
+    smoke_fail "proc_start must record the process start token"
+  fi
+  proc_is_running idp
+  RC=$?
+  if [ "$RC" != "0" ]; then
+    smoke_fail "a process with a matching identity must be reported as running (got $RC)"
+  fi
+  proc_stop idp
+  if [ -f "$PROCDIR/idp.start" ]; then
+    smoke_fail "the identity file must be removed after stop"
+  fi
+else
+  printf 'SKIP: this environment cannot compute a process start token\n' >&2
+fi
+kill "$CANARY" 2>/dev/null || true
+
 # ---- CASE 7b：状态判定按**前缀**认（不依赖各家 ps 怎么写僵尸）----
 # macOS 的 ps 报 "Z"，Linux 与 busybox 报 "Z+" 或 "Z<" ⇒ 精确匹配
 # 只能认中一种 ⇒ 另一种机器上僵尸就被当成活进程（pid 文件永远清不掉）。

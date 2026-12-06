@@ -411,3 +411,94 @@ fi
 # ---- 看门狗：0 秒间隔是热循环、0 秒退避是重启风暴 ⇒ 用法错 ----
 assert_exit_code 2 proc_watchdog --interval 0 wd5 sleep 30
 assert_exit_code 2 proc_watchdog --max-backoff 0 wd5 sleep 30
+
+# ---- 运行目录不可信 ⇒ 拒绝（不是我们建的、组/其他人可写）----
+# /tmp 是共享目录：攻击者可以**先把目录建好**（自己所有、777）⇒ mkdir -p 对
+# 已存在的目录什么也不做 ⇒ pid 文件落在他的目录里 ⇒ 他能把内容改成 -1 或别人的 pid。
+# 判据承重：去掉 _sk_proc_dir 里那次 _sk_proc_dir_trusted 调用 ⇒ 下面全绿，必须变红。
+unsafe="$d/unsafe"
+mkdir -p "$unsafe"
+chmod 777 "$unsafe"
+out=$(SHELLKIT_PROC_DIR="$unsafe" proc_start unsafe1 sleep 30 2>&1)
+rc=$?
+assert_eq "3" "$rc" "an unsafe runtime directory must be refused (out: $out)"
+assert_contains "$out" "refusing to use an unsafe runtime directory (must be owned by the current user and not writable by other users)" "the refusal must name the reason"
+if [ -e "$unsafe/unsafe1.pid" ]; then
+  _fail "nothing may be written into a runtime directory that is not ours"
+fi
+SHELLKIT_PROC_DIR="$unsafe" assert_exit_code 3 proc_is_running unsafe1
+SHELLKIT_PROC_DIR="$unsafe" assert_exit_code 3 proc_stop unsafe1
+# 组可写同样是「组里别人能改」⇒ 775 也要拒（只读 / 755 放行：pid 文件本身是 600）
+chmod 775 "$unsafe"
+SHELLKIT_PROC_DIR="$unsafe" assert_exit_code 3 proc_is_running unsafe1
+# 只读（755）必须放行：那是 mkdir -p 的默认结果，拒了等于这一层在多数机器上不可用
+mkdir -p "$d/okdir"
+chmod 755 "$d/okdir"
+SHELLKIT_PROC_DIR="$d/okdir" assert_exit_code 1 proc_is_running never-started
+
+# ---- pid 文件内容不是正整数 ⇒ 绝不当 pid 用 ----
+# kill -0 -1 表示「当前用户能发信号的全部进程」⇒ 成功返回 0 ⇒ 旧实现判成「还活着」；
+# 随后 proc_stop 的 kill -TERM -1 会把调用方自己的所有进程一起打掉。
+# 判据承重：去掉 _sk_proc_valid_pid 里的 0*/非数字判定（或 _sk_proc_alive 那一行）
+# ⇒ 下面两条「不算活着」必须变红（-1 那条在旧实现里会连测试自己一起打掉）。
+if _sk_proc_alive -1; then
+  _fail "-1 is not a pid: kill -0 -1 addresses every process of the user"
+fi
+if _sk_proc_alive 0; then
+  _fail "0 is not a pid: kill -0 0 addresses the whole process group"
+fi
+for badpid in -1 0 abc "12 34" ""; do
+  printf '%s\n' "$badpid" >"$SHELLKIT_PROC_DIR/badpid.pid"
+  assert_exit_code 1 proc_is_running badpid
+  if [ -f "$SHELLKIT_PROC_DIR/badpid.pid" ]; then
+    _fail "a pid file whose content is not a pid is cleaned up ([$badpid])"
+  fi
+  printf '%s\n' "$badpid" >"$SHELLKIT_PROC_DIR/badpid.pid"
+  assert_exit_code 0 proc_stop badpid
+  if [ -f "$SHELLKIT_PROC_DIR/badpid.pid" ]; then
+    _fail "proc_stop cleans up a pid file whose content is not a pid ([$badpid])"
+  fi
+done
+
+# ---- 进程身份：pid 被复用 ⇒ 不许 kill ----
+# pid 文件里那个数字可能已经被系统分给了别的进程（原进程早就死了）。
+# 判据承重：把 _sk_proc_identity_ok 恒返回 0 ⇒ 下面的 canary 会被 kill 掉，必须变红。
+sleep 30 &
+canary=$!
+ctok=$(_sk_proc_start_token "$canary") || ctok=""
+if [ -n "$ctok" ]; then
+  printf '%s\n' "$canary" >"$SHELLKIT_PROC_DIR/reused.pid"
+  printf 'lin:not-this-process\n' >"$SHELLKIT_PROC_DIR/reused.start"
+  assert_exit_code 1 proc_is_running reused
+  if [ -f "$SHELLKIT_PROC_DIR/reused.pid" ]; then
+    _fail "a pid whose identity does not match is cleaned up"
+  fi
+  printf '%s\n' "$canary" >"$SHELLKIT_PROC_DIR/reused.pid"
+  printf 'lin:not-this-process\n' >"$SHELLKIT_PROC_DIR/reused.start"
+  assert_exit_code 0 proc_stop reused
+  if ! kill -0 "$canary" 2>/dev/null; then
+    _fail "a pid whose identity does not match must not be killed (pid reuse)"
+  fi
+  if [ -f "$SHELLKIT_PROC_DIR/reused.start" ]; then
+    _fail "the identity file is removed together with the pid file"
+  fi
+else
+  printf 'SKIP: this environment cannot compute a process start token\n' >&2
+fi
+kill "$canary" 2>/dev/null || true
+
+# ---- 身份文件：真拉起来的进程要写它，停掉要删；身份对得上时必须停得掉 ----
+if [ -n "$ctok" ]; then
+  assert_exit_code 0 proc_start idcheck sleep 30
+  if [ ! -s "$SHELLKIT_PROC_DIR/idcheck.start" ]; then
+    _fail "proc_start records the process start token"
+  fi
+  # 反过来：校验不能写成「一律拒绝」—— 自己的进程必须停得掉
+  assert_exit_code 0 proc_is_running idcheck
+  assert_exit_code 0 proc_stop idcheck
+  if [ -f "$SHELLKIT_PROC_DIR/idcheck.start" ]; then
+    _fail "the identity file is removed after stop"
+  fi
+else
+  printf 'SKIP: this environment cannot compute a process start token\n' >&2
+fi

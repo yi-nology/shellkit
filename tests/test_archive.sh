@@ -672,4 +672,60 @@ rc=0
 archive_list >/dev/null 2>&1 || rc=$?
 assert_eq "2" "$rc" "archive_list without arguments must report a usage error"
 
+# --------------------------------------------------------------------------
+# CASE 14：旧内容回填时目录枚举失败 ⇒ 必须退 5，旧目录留在原地可恢复
+#
+# 判据承重：_sk_archive_merge 不查 find 的退出码 ⇒ 枚举失败时列表为空、
+# 循环一条也不进、返回 0 ⇒ archive_extract 认为「旧文件都搬回来了」⇒
+# rm -rf .shellkit-old.*（旧文件永久丢失）且返回 0（谎报成功）。
+# 把那条检查去掉，下面的 rc=5 与「旧目录还在」两条必须变红
+#（旧目录会被删掉，rc 会变成 0）。
+# --------------------------------------------------------------------------
+mkdir -p pkgfindfail
+printf 'new' >pkgfindfail/new.txt
+tar -cf findfail.tar -C pkgfindfail new.txt 2>/dev/null || _fail "cannot create the package"
+# 独占的父目录：CASE 8e（非 root）也会在 $WORK 里留下一个 .shellkit-old.*，
+# 用 $WORK 的 glob 找旧目录会随机命中那一个 ⇒ 断言时红时绿（发版门禁当场抓到）。
+mkdir -p "$WORK/case14/dest"
+printf 'old' >"$WORK/case14/dest/keep.txt"
+# 桩 find：只对「.shellkit-old.*」这条路径失败，其它 find（第三遍扫软链）照常
+realfind=$(command -v find)
+mkdir -p "$WORK/binfindfail"
+cat >"$WORK/binfindfail/find" <<EOF
+#!/bin/sh
+case " \$* " in
+  */.shellkit-old.*) printf 'find: injected failure\\n' >&2; exit 1 ;;
+esac
+exec "$realfind" "\$@"
+EOF
+chmod +x "$WORK/binfindfail/find"
+rc=0
+PATH="$WORK/binfindfail:$PATH" archive_extract findfail.tar "$WORK/case14/dest" >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
+err=$(cat "$WORK/err.txt" 2>/dev/null)
+assert_eq "5" "$rc" "a failed directory enumeration must not be reported as success (stderr: $err)"
+assert_contains "$err" "the old destination could not be restored" "the error must say the old content was not restored"
+# 前提：旧文件确实**没**进目标目录（否则这条用例测不到东西）
+if [ -e "$WORK/case14/dest/keep.txt" ]; then
+  _fail "the old file must not be in place when the enumeration failed"
+fi
+assert_eq "new" "$(cat "$WORK/case14/dest/new.txt" 2>/dev/null)" "the extracted content must be in place"
+# 结构事实：旧目录还在、里面的旧文件还在（可恢复），没有被静默删掉。
+# 只认 case14 自己的父目录 ⇒ 不会被其它用例留下的旧目录带偏。
+oldfind=""
+oldcount=0
+for cand in "$WORK"/case14/.shellkit-old.*; do
+  if [ -d "$cand" ]; then
+    oldcount=$((oldcount + 1))
+    oldfind=$cand
+  fi
+done
+if [ -z "$oldfind" ]; then
+  _fail "the old destination must be kept when the merge failed (nothing was left to recover)"
+fi
+if [ "$oldcount" -ne 1 ]; then
+  _fail "exactly one recoverable old directory must be left (got $oldcount)"
+fi
+assert_eq "old" "$(cat "$oldfind/keep.txt" 2>/dev/null)" "the old files must still be recoverable"
+assert_contains "$err" "$oldfind" "the error must report where the old content was left"
+
 exit 0
