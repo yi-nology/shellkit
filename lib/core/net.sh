@@ -56,7 +56,7 @@ _sk_download_raw() {
 # @exitcode 1 写文件失败
 # @stability experimental
 net_download() {
-  local __url=${1:-} __dest=${2:-} __expect=${3:-} __tmp __alt
+  local __url=${1:-} __dest=${2:-} __expect=${3:-} __tmp __alt __rc
   _sk_need_args "$#" 2 "net_download URL DEST [SHA256]" || return $?
   fs_ensure_dir "$(dirname "$__dest")" "" || return 1
 
@@ -77,7 +77,16 @@ net_download() {
   __tmp="$__dest.part.$$"
   rm -f "$__tmp"
 
-  if ! _sk_download_raw "$__url" "$__tmp"; then
+  # 为什么不用 `if ! _sk_download_raw ...`：那样拿不到它自己的退出码，
+  # 「没有 curl/wget」（SK_PRECOND=3）与「下载失败」（SK_NET=4）就分不开 ——
+  # 而这两个码在 @exitcode 里是分别承诺过的（3 = 前置条件不满足）。
+  _sk_download_raw "$__url" "$__tmp"
+  __rc=$?
+  if [ "$__rc" -ne 0 ]; then
+    if [ "$__rc" -eq "$SK_PRECOND" ]; then
+      rm -f "$__tmp"
+      return "$SK_PRECOND"
+    fi
     if [ -n "${SHELLKIT_MIRROR_FROM:-}" ] && [ -n "${SHELLKIT_MIRROR_TO:-}" ]; then
       case "$__url" in
         "${SHELLKIT_MIRROR_FROM}"*)

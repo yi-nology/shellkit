@@ -1068,22 +1068,96 @@ net_verify() {
   return 5
 }
 
-# net_download URL DEST [SHA256] —— 下载（可选校验）
-net_download() {
-  if [ "$#" -lt 2 ]; then
-    log_error "usage: net_download URL DEST [SHA256]"
-    return 2
-  fi
+# _sp_download_raw URL DEST —— 下载到 DEST（curl 优先，其次 wget）
+_sp_download_raw() {
+  _sp_dr_url=$1
+  _sp_dr_dest=$2
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$1" -o "$2" || return 1
+    curl -fsSL --connect-timeout 15 --max-time 900 -o "$_sp_dr_dest" "$_sp_dr_url"
   elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$2" "$1" || return 1
+    wget -q -T 60 -t 2 -O "$_sp_dr_dest" "$_sp_dr_url"
   else
     log_error "curl or wget is required to download"
     return 3
   fi
-  if [ "$#" -ge 3 ] && [ -n "$3" ]; then
-    net_verify "$2" "$3" || return $?
+}
+
+# net_download URL DEST [SHA256] —— 下载并可选校验 sha256；已有本地缓存且校验通过就不重下
+#
+# 与主库**同名同义**（v1.10.0 时这一条是「声明过的差异」，本版收口）：
+# 缓存复用（命中就不重下）、.part 临时文件（下载完才改名）、镜像回退、
+# `downloading:` 日志、以及四个退出码（2 用法错 / 3 没有 curl 或 wget /
+# 4 下载失败 / 5 校验和不匹配）都逐条对齐。
+net_download() {
+  if [ "$#" -lt 2 ]; then
+    log_error "Usage: net_download URL DEST [SHA256]"
+    return 2
+  fi
+  _sp_nd_url=$1
+  _sp_nd_dest=$2
+  _sp_nd_expect=${3:-}
+  _sp_nd_dir=$(dirname "$_sp_nd_dest") || return 1
+  fs_ensure_dir "$_sp_nd_dir" "" || return 1
+
+  if [ -f "$_sp_nd_dest" ]; then
+    if [ -z "$_sp_nd_expect" ]; then
+      log_debug "using cached file: $_sp_nd_dest"
+      return 0
+    fi
+    if net_verify "$_sp_nd_dest" "$_sp_nd_expect" >/dev/null 2>&1; then
+      log_debug "using cached file: $_sp_nd_dest"
+      return 0
+    fi
+    log_warn "cached file is invalid, re-downloading: $_sp_nd_dest"
+    rm -f "$_sp_nd_dest"
+  fi
+
+  log_info "downloading: $_sp_nd_url"
+  _sp_nd_tmp="$_sp_nd_dest.part.$$"
+  rm -f "$_sp_nd_tmp"
+
+  # 不用 `if ! _sp_download_raw ...`：那样拿不到它自己的退出码，
+  # 「没有 curl/wget」（3）与「下载失败」（4）就分不开。
+  _sp_download_raw "$_sp_nd_url" "$_sp_nd_tmp"
+  _sp_nd_rc=$?
+  if [ "$_sp_nd_rc" -ne 0 ]; then
+    if [ "$_sp_nd_rc" -eq 3 ]; then
+      rm -f "$_sp_nd_tmp"
+      return 3
+    fi
+    if [ -n "${SHELLKIT_MIRROR_FROM:-}" ] && [ -n "${SHELLKIT_MIRROR_TO:-}" ]; then
+      case "$_sp_nd_url" in
+        "${SHELLKIT_MIRROR_FROM}"*)
+          # 模式要整体加引号（与主库同一写法）
+          # shellcheck disable=SC2295
+          _sp_nd_alt="${SHELLKIT_MIRROR_TO}${_sp_nd_url#${SHELLKIT_MIRROR_FROM}}"
+          log_warn "retrying via mirror: $_sp_nd_alt"
+          if ! _sp_download_raw "$_sp_nd_alt" "$_sp_nd_tmp"; then
+            rm -f "$_sp_nd_tmp"
+            log_error "download failed: $_sp_nd_url"
+            return 4
+          fi
+          ;;
+        *)
+          rm -f "$_sp_nd_tmp"
+          log_error "download failed: $_sp_nd_url"
+          return 4
+          ;;
+      esac
+    else
+      rm -f "$_sp_nd_tmp"
+      log_error "download failed: $_sp_nd_url"
+      return 4
+    fi
+  fi
+
+  if [ -n "$_sp_nd_expect" ] && ! net_verify "$_sp_nd_tmp" "$_sp_nd_expect"; then
+    rm -f "$_sp_nd_tmp"
+    return 5
+  fi
+  if ! mv -f "$_sp_nd_tmp" "$_sp_nd_dest"; then
+    rm -f "$_sp_nd_tmp"
+    return 1
   fi
   return 0
 }

@@ -414,6 +414,9 @@ _yes_note_for() {
     net_verify)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（期望值为空单独报错退 5，不当成校验通过）"
       ;;
+    net_download)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缓存命中就复用；下载先落 .part 临时文件、成功才改名；镜像回退；四个退出码分开：2 用法错 / 3 没有 curl 或 wget / 4 下载失败 / 5 校验和不匹配）"
+      ;;
     conf_get_any)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（默认值可省；键名非法打印默认值并退 2）"
       ;;

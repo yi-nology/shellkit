@@ -71,7 +71,8 @@ _pp_flat() {
   esac
   # 把本次运行的临时目录路径抹成 <TMP>：两次运行的路径不同，不抹就永远对不上
   # fs_tmpdir 的输出按 UID+进程号命名 ⇒ 两次运行的进程号也不同 ⇒ 一并抹掉
-  printf '%s' "$_pp_flat_v" | sed -e "s|$_pp_tmp|<TMP>|g" -e "s|/shellkit-[0-9][0-9]*-[0-9][0-9]*|<TMPDIR>|g"
+  # .part.<pid> 里的进程号两次运行不同 ⇒ 一并抹掉（否则是假分叉）
+  printf '%s' "$_pp_flat_v" | sed -e "s|$_pp_tmp|<TMP>|g" -e "s|/shellkit-[0-9][0-9]*-[0-9][0-9]*|<TMPDIR>|g" -e "s|\.part\.[0-9][0-9]*|.part.<PID>|g"
 }
 
 _pp_run() {
@@ -434,6 +435,34 @@ _pp_case_str_upper_classless_tr() {
   ' _ "$_pp_self_lib" 2>/dev/null
 }
 
+# ---- net_download：与主库同名同义（缓存复用 / 四个退出码）----
+_pp_case_net_download_ok() {
+  printf 'hello\n' >"$_pp_tmp/dl-src.txt"
+  net_download "file://$_pp_tmp/dl-src.txt" "$_pp_tmp/dl-dst.txt" && cat "$_pp_tmp/dl-dst.txt"
+}
+_pp_case_net_download_cached() {
+  printf 'hello\n' >"$_pp_tmp/dl-src2.txt"
+  printf 'cached\n' >"$_pp_tmp/dl-dst2.txt"
+  net_download "file://$_pp_tmp/dl-src2.txt" "$_pp_tmp/dl-dst2.txt" && cat "$_pp_tmp/dl-dst2.txt"
+}
+_pp_case_net_download_badsum() {
+  printf 'hello\n' >"$_pp_tmp/dl-src3.txt"
+  net_download "file://$_pp_tmp/dl-src3.txt" "$_pp_tmp/dl-dst3.txt" "0000000000000000000000000000000000000000000000000000000000000000"
+}
+_pp_case_net_download_noargs() { net_download; }
+_pp_case_net_download_no_tools() {
+  # PATH 里只留基本工具，**不放 curl / wget** ⇒ 走「前置条件不满足」那条路（退 3）。
+  # 用子shell：POSIX 里「赋值前缀 + 函数调用」会留在当前 shell 里 ⇒ PATH 会漏给后面的用例。
+  mkdir -p "$_pp_tmp/notools"
+  for __c in dirname mkdir mktemp mv rm cat; do
+    __p=$(command -v "$__c" 2>/dev/null) && ln -sf "$__p" "$_pp_tmp/notools/$__c"
+  done
+  (
+    export PATH="$_pp_tmp/notools"
+    net_download "https://example.invalid/x" "$_pp_tmp/nt-dst"
+  )
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -471,6 +500,8 @@ for _pp_name in \
   status_is_machine_human status_is_machine_machine status_extra_machine \
   ver_eq_same ver_eq_diff ver_gt_greater ver_gt_smaller ver_lt_less ver_lt_greater \
   log_debug_off log_debug_on \
-  str_lower_classless_tr str_upper_classless_tr; do
+  str_lower_classless_tr str_upper_classless_tr \
+  net_download_ok net_download_cached net_download_badsum net_download_noargs \
+  net_download_no_tools; do
   _pp_run "$_pp_name"
 done

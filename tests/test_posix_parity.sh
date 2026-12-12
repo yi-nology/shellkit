@@ -149,6 +149,11 @@ log_debug_off	0
 log_debug_on	0
 str_lower_classless_tr	0
 str_upper_classless_tr	0
+net_download_ok	0
+net_download_cached	0
+net_download_badsum	5
+net_download_noargs	2
+net_download_no_tools	3
 PARITY_EOF
 
 # ------------------------------------------------------------------

@@ -784,6 +784,12 @@ if command -v curl >/dev/null 2>&1; then
   else
     smoke_fail "net_download must download a file:// URL"
   fi
+  # 已有缓存 ⇒ 不重下（与主库同一口径）
+  printf 'cached\n' >"$TMP/dl-cached.txt"
+  net_download "file://$TMP/dl-src.txt" "$TMP/dl-cached.txt" 2>/dev/null
+  if [ "$(cat "$TMP/dl-cached.txt" 2>/dev/null)" != "cached" ]; then
+    smoke_fail "net_download must reuse the cached file"
+  fi
 else
   printf 'SKIP: net_download needs curl\n' >&2
 fi

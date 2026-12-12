@@ -22,6 +22,20 @@ if command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1; then
 
   bad="$d/bad.txt"
   assert_exit_code 5 net_download "file://$src" "$bad" "0000000000000000000000000000000000000000000000000000000000000000"
+
+  # 没有 curl 也没有 wget ⇒ 退 3（前置条件不满足），不是 4。
+  # 这条是 v1.11.0 修的：实现原来把「没有下载工具」也归成「下载失败」（4），
+  # ⇒ @exitcode 里承诺的 3 是**不可达**的。
+  # PATH 里只留基本工具（不放 curl / wget）⇒ 走前置条件那条路。
+  _notools="$d/notools"
+  mkdir -p "$_notools"
+  for __c in dirname mkdir mktemp mv rm cat; do
+    __p="$(command -v "$__c" 2>/dev/null)" && ln -sf "$__p" "$_notools/$__c"
+  done
+  _bash="$(command -v bash)"
+  _rc=0
+  PATH="$_notools" "$_bash" -c '. "$1/lib/bootstrap.sh"; net_download "https://example.invalid/x" "$2"' _ "$TEST_ROOT" "$d/notools-dst" >/dev/null 2>&1 || _rc=$?
+  assert_eq "3" "$_rc" "net_download without curl or wget exits 3 (precondition), not 4"
   assert_false test -f "$bad"
 else
   printf 'skip: neither curl nor wget is installed, the real download cases are not run\n' >&2

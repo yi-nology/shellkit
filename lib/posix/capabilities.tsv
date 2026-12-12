@@ -75,7 +75,7 @@ man_module_page	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 man_modules	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 man_page	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 man_write_all	no	CLI 框架与 man 页是开发期的事，设备侧不生成
-net_download	yes	-
+net_download	yes	POSIX 子集提供同名版本：与主库同一口径（缓存命中就复用；下载先落 .part 临时文件、成功才改名；镜像回退；四个退出码分开：2 用法错 / 3 没有 curl 或 wget / 4 下载失败 / 5 校验和不匹配）
 net_escape_json	no	POSIX 子集不给 HTTP 客户端
 net_json	no	POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测
 net_request	no	POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测
