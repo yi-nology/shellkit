@@ -664,6 +664,152 @@ fs_tmpdir() {
   return 0
 }
 
+# ---- 字符串 ----
+
+# _sp_is_name NAME —— 是否为合法 shell 变量名（与主库 _sk_is_name 同一口径）
+_sp_is_name() {
+  case "${1:-}" in
+    '' | [0-9]* | *[!A-Za-z0-9_]*) return 1 ;;
+  esac
+  return 0
+}
+
+# _sp_check_out_name NAME —— 撞上库的保留名返回 2（与主库同一份名单）
+#
+# 为什么设备侧也要这份名单：主库的 str_* 用 printf -v 写回变量，而 printf -v
+# 写的是「最近一层声明了该名字的作用域」⇒ 目标变量名一旦撞上出参链路上某个
+# 局部变量名，内容就静默写丢（不报错、不崩）。POSIX 没有作用域，但**同名同义**
+# 要求调用方在两侧看到同样的拒绝 ⇒ 这份名单逐字镜像。
+_sp_check_out_name() {
+  case "${1:-}" in
+    __ans | __answer | __arg | __buf | __choices | __confirm_ans | __count | \
+      __default | __hint | __i | __idx | __long | __msg | __n | __opt | \
+      __opt_var | __out | __parsed | __prompt | __rc | __s | __short | __start | \
+      __timeout | __tries | __v | __val | __var)
+      log_error "reserved variable name: ${1:-}"
+      return 2
+      ;;
+  esac
+  return 0
+}
+
+# _sp_ref_get NAME —— 读变量值（名字已校验，不会注入）
+_sp_ref_get() {
+  eval "printf '%s' \"\${$1-}\""
+}
+
+# _sp_set_var NAME VALUE —— 把 VALUE 写进 NAME（POSIX 的 printf -v 等价物）
+#
+# 为什么要 eval：POSIX sh 没有 printf -v。eval 里的 \$2 在**解析时**才展开
+# ⇒ 值是字面量，不会被二次解析（值里的 $、反引号、空格都安全）；
+# 引号包住右边 ⇒ 不受分词与通配展开影响。
+_sp_set_var() {
+  eval "$1=\"\$2\""
+}
+
+# str_trim VAR —— 去掉首尾空白，原地改写该变量
+str_trim() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: str_trim VAR"
+    return 2
+  fi
+  _sp_st_n=$1
+  _sp_is_name "$_sp_st_n" || return 2
+  _sp_check_out_name "$_sp_st_n" || return $?
+  _sp_st_v=$(_sp_ref_get "$_sp_st_n") || return $?
+  # 模式要整体加引号（与主库同一写法）：不引号的话内层展开会当模式去匹配。
+  # shellcheck disable=SC2295
+  _sp_st_v="${_sp_st_v#"${_sp_st_v%%[![:space:]]*}"}"
+  # shellcheck disable=SC2295
+  _sp_st_v="${_sp_st_v%"${_sp_st_v##*[![:space:]]}"}"
+  _sp_set_var "$_sp_st_n" "$_sp_st_v"
+}
+
+# str_lower VAR —— 转小写，原地改写该变量
+#
+# 与主库同一条管道（printf | tr）：命令替换会吃掉值尾部的换行 ——
+# 主库就是这样（**同义优先于修正**：修它要改主库的既有语义，另提一版）。
+str_lower() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: str_lower VAR"
+    return 2
+  fi
+  _sp_sl_n=$1
+  _sp_is_name "$_sp_sl_n" || return 2
+  _sp_check_out_name "$_sp_sl_n" || return $?
+  _sp_sl_v=$(_sp_ref_get "$_sp_sl_n") || return $?
+  _sp_set_var "$_sp_sl_n" "$(printf '%s' "$_sp_sl_v" | tr '[:upper:]' '[:lower:]')"
+}
+
+# str_upper VAR —— 转大写，原地改写该变量
+str_upper() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: str_upper VAR"
+    return 2
+  fi
+  _sp_su_n=$1
+  _sp_is_name "$_sp_su_n" || return 2
+  _sp_check_out_name "$_sp_su_n" || return $?
+  _sp_su_v=$(_sp_ref_get "$_sp_su_n") || return $?
+  _sp_set_var "$_sp_su_n" "$(printf '%s' "$_sp_su_v" | tr '[:lower:]' '[:upper:]')"
+}
+
+# str_contains HAYSTACK NEEDLE —— 返回码；空 needle 恒返回 1
+str_contains() {
+  if [ -z "${2:-}" ]; then
+    return 1
+  fi
+  case "${1:-}" in
+    *"$2"*) return 0 ;;
+  esac
+  return 1
+}
+
+# str_starts_with STR PREFIX —— 前缀匹配；用返回码而不是布尔值
+str_starts_with() {
+  if [ -z "${2:-}" ]; then
+    return 1
+  fi
+  case "${1:-}" in
+    "$2"*) return 0 ;;
+  esac
+  return 1
+}
+
+# str_ends_with STR SUFFIX —— 后缀匹配；用返回码而不是布尔值
+str_ends_with() {
+  if [ -z "${2:-}" ]; then
+    return 1
+  fi
+  case "${1:-}" in
+    *"$2") return 0 ;;
+  esac
+  return 1
+}
+
+# str_repeat VAR COUNT STRING —— 把字符串重复 N 次写进变量
+str_repeat() {
+  if [ "$#" -lt 3 ]; then
+    log_error "Usage: str_repeat VAR COUNT STRING"
+    return 2
+  fi
+  _sp_sr_n=$1
+  _sp_sr_count=$2
+  _sp_sr_s=$3
+  _sp_is_name "$_sp_sr_n" || return 2
+  _sp_check_out_name "$_sp_sr_n" || return $?
+  case "$_sp_sr_count" in
+    '' | *[!0-9]*) return 2 ;;
+  esac
+  _sp_sr_out=""
+  _sp_sr_i=0
+  while [ "$_sp_sr_i" -lt "$_sp_sr_count" ]; do
+    _sp_sr_out="${_sp_sr_out}${_sp_sr_s}"
+    _sp_sr_i=$((_sp_sr_i + 1))
+  done
+  _sp_set_var "$_sp_sr_n" "$_sp_sr_out"
+}
+
 # ---- 下载与校验 ----
 
 # net_sha256 FILE —— 算 sha256（stdout 是摘要）

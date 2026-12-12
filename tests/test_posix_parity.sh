@@ -93,6 +93,28 @@ fs_ensure_symlink_ok	0
 fs_ensure_symlink_idempotent	0
 fs_ensure_symlink_refuse	0
 fs_tmpdir_ok	0
+str_trim_ok	0
+str_trim_tab	0
+str_trim_empty	0
+str_trim_reserved	2
+str_trim_badname	2
+str_trim_noargs	2
+str_lower_ok	0
+str_lower_dollar	0
+str_lower_trailing_newline	0
+str_upper_ok	0
+str_contains_true	0
+str_contains_false	1
+str_contains_empty	1
+str_starts_with_true	0
+str_starts_with_false	1
+str_starts_with_empty	1
+str_ends_with_true	0
+str_ends_with_false	1
+str_ends_with_empty	1
+str_repeat_ok	0
+str_repeat_zero	0
+str_repeat_badcount	2
 PARITY_EOF
 
 # ------------------------------------------------------------------

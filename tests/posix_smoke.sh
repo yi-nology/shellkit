@@ -632,6 +632,62 @@ if [ -z "$TD" ] || [ ! -d "$TD" ]; then
   smoke_fail "fs_tmpdir must create and print the temporary directory"
 fi
 
+# ---------------------------------------------------------------------------
+# str 组：原地改写（POSIX 没有 printf -v ⇒ 用 eval 写回）与返回码型匹配
+# ---------------------------------------------------------------------------
+SDV='  padded  '
+str_trim SDV 2>/dev/null
+if [ "$SDV" != "padded" ]; then
+  smoke_fail "str_trim must trim the value in place"
+fi
+SDV='MiXeD'
+str_lower SDV 2>/dev/null
+if [ "$SDV" != "mixed" ]; then
+  smoke_fail "str_lower must lower the value in place"
+fi
+SDV='MiXeD'
+str_upper SDV 2>/dev/null
+if [ "$SDV" != "MIXED" ]; then
+  smoke_fail "str_upper must upper the value in place"
+fi
+SDV='a$b`c'
+str_lower SDV 2>/dev/null
+if [ "$SDV" != 'a$b`c' ]; then
+  smoke_fail "str_lower must write the value literally (no expansion of dollar or backtick)"
+fi
+if str_trim __out 2>/dev/null; then
+  smoke_fail "str_trim must reject a reserved variable name"
+fi
+if str_contains 'hello world' 'lo wo'; then
+  :
+else
+  smoke_fail "str_contains must find the substring"
+fi
+if str_contains 'hello world' 'zzz'; then
+  smoke_fail "str_contains must not find a missing substring"
+fi
+if str_contains 'hello world' ''; then
+  smoke_fail "str_contains must reject an empty needle"
+fi
+if str_starts_with 'hello world' 'hello'; then
+  :
+else
+  smoke_fail "str_starts_with must match the prefix"
+fi
+if str_ends_with 'hello world' 'world'; then
+  :
+else
+  smoke_fail "str_ends_with must match the suffix"
+fi
+SDV=''
+str_repeat SDV 3 'ab' 2>/dev/null
+if [ "$SDV" != "ababab" ]; then
+  smoke_fail "str_repeat must repeat the string N times"
+fi
+if str_repeat SDV x 'ab' 2>/dev/null; then
+  smoke_fail "str_repeat must reject a non-numeric count"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

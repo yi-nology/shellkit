@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 43 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 50 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -152,15 +152,15 @@ status_extra	yes	POSIX 子集提供同名版本：与主库同一口径（human 
 status_is_machine	yes	POSIX 子集提供同名版本：与主库同一口径（human 模式用 %b 解释转义、缺参不报错；机器模式输出 STATE/VERSION/EXTRA 行）
 status_state_valid	yes	POSIX 子集提供同名版本：与主库同一口径（human 模式用 %b 解释转义、缺参不报错；机器模式输出 STATE/VERSION/EXTRA 行）
 status_version	yes	POSIX 子集提供同名版本：与主库同一口径（human 模式用 %b 解释转义、缺参不报错；机器模式输出 STATE/VERSION/EXTRA 行）
-str_contains	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_ends_with	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_lower	no	POSIX 子集用 printf / tr 就够，不单独移植
+str_contains	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
+str_ends_with	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
+str_lower	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
 str_parse_indices	no	选区串是交互层的输入，设备侧用不上
-str_repeat	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_starts_with	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_suggest	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_trim	no	POSIX 子集用 printf / tr 就够，不单独移植
-str_upper	no	POSIX 子集用 printf / tr 就够，不单独移植
+str_repeat	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
+str_starts_with	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
+str_suggest	no	给候选建议要算编辑距离（主库实现见 str.sh），设备侧用不上
+str_trim	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
+str_upper	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
 svc_daemon_reload	no	systemd / launchd 的服务单元在设备侧不存在
 svc_disable	no	systemd / launchd 的服务单元在设备侧不存在
 svc_disable_now	no	systemd / launchd 的服务单元在设备侧不存在

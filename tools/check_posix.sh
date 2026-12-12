@@ -168,12 +168,12 @@ _reason_for() {
       printf '%s' "POSIX 子集不做 root / 文件存在性这类前置条件检查"
       return 0
       ;;
-    str_repeat | str_upper | str_lower)
-      printf '%s' "POSIX 子集用 printf / tr 就够，不单独移植"
-      return 0
-      ;;
     str_parse_indices)
       printf '%s' "选区串是交互层的输入，设备侧用不上"
+      return 0
+      ;;
+    str_suggest)
+      printf '%s' "给候选建议要算编辑距离（主库实现见 str.sh），设备侧用不上"
       return 0
       ;;
     trap_pop | trap_list | trap_cleanup)
@@ -268,7 +268,7 @@ _reason_for() {
       printf '%s' "POSIX 子集只给 die / fail / require_cmd"
       ;;
     str.sh)
-      printf '%s' "POSIX 子集用 printf / tr 就够，不单独移植"
+      printf '%s' "POSIX 子集提供 str_trim / str_lower / str_upper / str_repeat / str_contains / str_starts_with / str_ends_with"
       ;;
     validate.sh)
       printf '%s' "输入校验在 POSIX 子集里用 case 就够"
@@ -376,6 +376,12 @@ _yes_note_for() {
       ;;
     fs_ensure_dir)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缺参数报用法错退 2；带 MODE 时 chmod 失败也不报错）"
+      ;;
+    str_trim | str_lower | str_upper | str_repeat)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）"
+      ;;
+    str_contains | str_starts_with | str_ends_with)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）"
       ;;
     fs_atomic_write)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（同目录临时文件 + rename；默认权限 600；失败清掉临时文件退 1）。差别：主库有 SHELLKIT_DRY_RUN 干跑这一层，POSIX 子集没有"

@@ -218,6 +218,70 @@ _pp_case_fs_ensure_symlink_refuse() {
 }
 _pp_case_fs_tmpdir_ok() { fs_tmpdir; }
 
+# ---- str：原地改写（eval 写回）/ 返回码型匹配 ----
+_pp_case_str_trim_ok() {
+  _pp_v='  padded  '
+  str_trim _pp_v
+  printf '[%s]\n' "$_pp_v"
+}
+_pp_case_str_trim_tab() {
+  _pp_v='	tab	'
+  str_trim _pp_v
+  printf '[%s]\n' "$_pp_v"
+}
+_pp_case_str_trim_empty() {
+  _pp_v='   '
+  str_trim _pp_v
+  printf '[%s]\n' "$_pp_v"
+}
+_pp_case_str_trim_reserved() {
+  __out='x'
+  str_trim __out
+}
+_pp_case_str_trim_badname() { str_trim 1abc; }
+_pp_case_str_trim_noargs() { str_trim; }
+_pp_case_str_lower_ok() {
+  _pp_v='MiXeD Case'
+  str_lower _pp_v
+  printf '%s\n' "$_pp_v"
+}
+_pp_case_str_lower_dollar() {
+  _pp_v='a$b`c'
+  str_lower _pp_v
+  printf '%s\n' "$_pp_v"
+}
+_pp_case_str_lower_trailing_newline() {
+  _pp_v='AB
+'
+  str_lower _pp_v
+  printf '%s\n' "$_pp_v" | wc -c
+}
+_pp_case_str_upper_ok() {
+  _pp_v='MiXeD Case'
+  str_upper _pp_v
+  printf '%s\n' "$_pp_v"
+}
+_pp_case_str_contains_true() { str_contains 'hello world' 'lo wo'; }
+_pp_case_str_contains_false() { str_contains 'hello world' 'zzz'; }
+_pp_case_str_contains_empty() { str_contains 'hello world' ''; }
+_pp_case_str_starts_with_true() { str_starts_with 'hello world' 'hello'; }
+_pp_case_str_starts_with_false() { str_starts_with 'hello world' 'world'; }
+_pp_case_str_starts_with_empty() { str_starts_with 'hello world' ''; }
+_pp_case_str_ends_with_true() { str_ends_with 'hello world' 'world'; }
+_pp_case_str_ends_with_false() { str_ends_with 'hello world' 'hello'; }
+_pp_case_str_ends_with_empty() { str_ends_with 'hello world' ''; }
+_pp_case_str_repeat_ok() {
+  _pp_v=''
+  str_repeat _pp_v 3 'ab'
+  printf '%s\n' "$_pp_v"
+}
+_pp_case_str_repeat_zero() {
+  _pp_v=''
+  str_repeat _pp_v 0 'ab'
+  printf '[%s]\n' "$_pp_v"
+}
+_pp_case_str_repeat_badcount() { str_repeat _pp_v x 'ab'; }
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -237,6 +301,12 @@ for _pp_name in \
   fs_ensure_line_newline fs_ensure_line_noargs \
   fs_ensure_block_ok fs_ensure_block_replace fs_ensure_block_same_marker fs_ensure_block_noargs \
   fs_ensure_symlink_ok fs_ensure_symlink_idempotent fs_ensure_symlink_refuse \
-  fs_tmpdir_ok; do
+  fs_tmpdir_ok \
+  str_trim_ok str_trim_tab str_trim_empty str_trim_reserved str_trim_badname str_trim_noargs \
+  str_lower_ok str_lower_dollar str_lower_trailing_newline str_upper_ok \
+  str_contains_true str_contains_false str_contains_empty \
+  str_starts_with_true str_starts_with_false str_starts_with_empty \
+  str_ends_with_true str_ends_with_false str_ends_with_empty \
+  str_repeat_ok str_repeat_zero str_repeat_badcount; do
   _pp_run "$_pp_name"
 done
