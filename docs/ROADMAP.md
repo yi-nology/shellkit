@@ -1,7 +1,7 @@
 # ShellKit 路线图：三层架构与版本验收状态
 
-状态：2026-12-12 更新（当前已发布 **v1.11.0**：设备侧深度对齐第二批 —— 配置层全量 + 下载层对齐 + 主库 `tr` 收口；
-主库 184 个公开函数里 **70 个**在设备侧（busybox ash / dash）同名可用）。
+状态：2026-12-12 更新（当前已发布 **v1.12.0**：设备侧深度对齐第三批 —— 发行版探测 + 备份/临时目录 + `validate_version`；
+主库 184 个公开函数里 **79 个**在设备侧（busybox ash / dash）同名可用）。
 本文是**方向**，不是承诺 ——
 每个版本的退出条件写清楚，条件不满足就不进下一个版本（见「迭代节奏」）。
 
@@ -514,6 +514,24 @@ push 失败（容器无 GitHub 凭据）⇒ 提交与 tag 留在本地、由本�
 | **stable 扩充**：28 个三条件候选全升（50 → 78 stable） | 既有三道门禁：`api-baseline-check` / `api-freeze-check` / `compatibility-check`；MIGRATING 有 1.7.0 → 1.8.0 承诺扩张段 |
 
 设计文档：`docs/superpowers/specs/2026-11-22-v1.8.0-contract-depth-design.md`。
+
+### v1.12.0 —— 设备侧深度对齐第三批（已发布 2026-12-12）
+
+| 交付 | 判据 |
+| --- | --- |
+| **发行版与桌面探测 6 个**：`os_release_field` / `os_distro_id` / `os_distro_name` / `os_distro_family` / `os_desktop_env` / `os_is_desktop` | 同名对拍 +11 个用例；设备侧绝对期望（ash 上跑） |
+| **备份与临时目录 2 个**：`fs_backup` / `fs_tmp_init` | 同名对拍 +6 个用例（轮转、同一秒防覆盖、排除 `.tmp.??????`、退出清理）；轮转不用 `sort \| while read` 提前退管道（防 SIGPIPE） |
+| **`validate_version`**：主库 ERE 的严格等价翻译（`v` 前缀 + 数字串 + 空或 `[-+.]` 开头的后缀，其余字符限 `[0-9A-Za-z.-]`） | 同名对拍 +3 个用例 + **409 样本模糊差分**（主库 ERE vs POSIX 判定 0 分歧） |
+| **能力清单 70 → 79**；变异自证 **6 → 8 处** | 新增「`validate_version` 误放行 `+`」与「`fs_backup` 轮转不排除 `.tmp.??????`」 |
+
+**过程中的两处修正**：
+
+- `validate_version` 第一版误把 `+` 放进后缀字符集 ⇒ `1.2.3-rc.1+build` 被误放行 ⇒ 对拍当场抓出并修正。
+- `test_posix_reasons.sh` 的变异自证原来改 `os.sh` 的 `no` 兜底理由；`os_distro_id` 升 `yes` 后那条路够不到了 ⇒
+  改打 `os_sha256` 的理由（去掉 `net_sha256` 指向），并把 `os_distro_id` 纳入「必须是 yes」断言。
+
+**下一批候选**：`cli` / `run` / `git` / `archive` 等剩余 105 个 `no` 函数里，优先评估设备侧部署真正会用到的
+`run`（命令执行与脱敏）、`archive_extract` / `archive_list`（离线包解包）与 `require_file` / `require_root`。
 
 ### v1.11.0 —— 设备侧深度对齐第二批（已发布 2026-12-12）
 
