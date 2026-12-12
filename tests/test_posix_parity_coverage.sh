@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# POSIX 子集的**覆盖棘轮**与**变异自证**。
+#
+# 一、覆盖棘轮
+#   能力清单（lib/posix/capabilities.tsv）里标 yes 的每个函数，都必须
+#   **有判据**。判据文件是四份：
+#     tests/posix_parity.sh    同名对拍（两侧逐字比对）
+#     tests/posix_semantics.sh 语义分叉（锁 / 版本比较 / 重试）
+#     tests/posix_smoke.sh     设备侧绝对期望（ash 上跑）
+#     tests/test_posix.sh      POSIX 侧通用用例
+#   没有这条，「实现了但没对拍」是**静默**的：清单说 yes、判据里没有它，
+#   两边一起漂也没人知道 —— 而 POSIX 子集的全部价值就是「设备侧跑的确实是
+#   主库那套语义」。
+#   本文件不设豁免名单：真要有豁免，先在这里写明「函数名 + 理由」，
+#   再改断言 —— 不许静默扩大。
+#
+# 二、变异自证
+#   把 POSIX 侧改坏 ⇒ 对拍必须出现差异。四处各挑一个**会静默失效**的写法：
+#     M1 str_lower 的 tr 方向反了（大小写互换 ⇒ 界面上的名字全反）
+#     M2 fs_atomic_write 不 chmod（权限不对 ⇒ 配置文件的权限悄悄变了）
+#     M3 validate_ip 放宽段集合（接受前导零 ⇒ 010.1.1.1 被当成合法 IP）
+#     M4 str_repeat 的计数写死（重复次数不对 ⇒ 生成的内容短了）
+#   「改了实现但判据没变红」＝ 判据没有判据能力。
+set -u
+. "$(cd "$(dirname "$0")" && pwd)/test_helper.sh"
+
+ROOT="$TEST_ROOT"
+CAP="$ROOT/lib/posix/capabilities.tsv"
+PROBE="$ROOT/tests/posix_parity.sh"
+POSIX_LIB="$ROOT/lib/posix/shellkit-posix.sh"
+JUDGE_FILES="tests/posix_parity.sh tests/posix_semantics.sh tests/posix_smoke.sh tests/test_posix.sh"
+
+d="$(tmpdir)"
+
+# ---------------------------------------------------------------------------
+# 1) 覆盖棘轮
+# ---------------------------------------------------------------------------
+__missing=""
+while IFS="$(printf '\t')" read -r __fn __has __reason; do
+  [ "$__has" = "yes" ] || continue
+  [ -n "$__fn" ] || continue
+  __found=0
+  for __jf in $JUDGE_FILES; do
+    if grep -q -- "$__fn" "$ROOT/$__jf" 2>/dev/null; then
+      __found=1
+      break
+    fi
+  done
+  if [ "$__found" != "1" ]; then
+    __missing="$__missing $__fn"
+  fi
+done <"$CAP"
+
+if [ -n "$__missing" ]; then
+  _fail "能力清单里标 yes 的函数没有判据（要么补判据，要么写明豁免理由）:$__missing"
+fi
+
+# ---------------------------------------------------------------------------
+# 2) 变异自证
+# ---------------------------------------------------------------------------
+if ! SK_PARITY_SIDE=bash bash "$PROBE" >"$d/bash.txt" 2>/dev/null; then
+  _fail "对拍探针的 bash 一侧跑挂了"
+fi
+
+# _mutate NAME AWK_PROGRAM —— 按表达式改坏 POSIX 侧，产出变异库
+_mutate() {
+  awk "$2" "$POSIX_LIB" >"$d/$1.sh"
+  if cmp -s "$POSIX_LIB" "$d/$1.sh"; then
+    _fail "变异 $1 没落到源码上 —— 判据自己坏了"
+    return 1
+  fi
+  return 0
+}
+
+# _must_be_caught NAME —— 变异库必须让对拍出现差异
+_must_be_caught() {
+  SK_POSIX_LIB="$d/$1.sh" sh "$PROBE" >"$d/$1.txt" 2>/dev/null
+  if diff -q "$d/bash.txt" "$d/$1.txt" >/dev/null 2>&1; then
+    _fail "变异 $1 没被差分抓到 —— 这道门禁没有判据能力"
+    return 1
+  fi
+  return 0
+}
+
+# M1：str_lower 的 tr 方向反了
+_m1='index($0, "_sp_sl_n") && index($0, "tr ") {
+  gsub(/\[:upper:\]/, "@U@")
+  gsub(/\[:lower:\]/, "@L@")
+  gsub(/@U@/, "[:lower:]")
+  gsub(/@L@/, "[:upper:]")
+}'
+# M2：fs_atomic_write 不 chmod（权限不再是 MODE）
+_m2='index($0, "chmod") && index($0, "_sp_aw_mode") { print "  :"; next }'
+# M3：validate_ip 的段集合放宽（接受前导零）
+_m3='index($0, "25[0-5]") { gsub(/\\[1-9\\]\\[0-9\\]/, "[0-9][0-9]") }'
+# M4：str_repeat 的计数写死为 1
+_m4='index($0, "-lt") && index($0, "_sp_sr_count") {
+  gsub(/-lt "\$_sp_sr_count"/, "-lt 1")
+}'
+
+_mutate m1 "$_m1" && _must_be_caught m1
+_mutate m2 "$_m2" && _must_be_caught m2
+_mutate m3 "$_m3" && _must_be_caught m3
+_mutate m4 "$_m4" && _must_be_caught m4
+
+echo "OK: 能力清单里 60 个 yes 函数都有判据；四处变异自证全部变红"

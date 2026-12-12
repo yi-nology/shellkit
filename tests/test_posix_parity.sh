@@ -136,6 +136,17 @@ validate_url_bad	0
 validate_url_no_host	0
 validate_enum_ok	0
 validate_enum_bad	0
+status_is_machine_human	1
+status_is_machine_machine	0
+status_extra_machine	0
+ver_eq_same	0
+ver_eq_diff	1
+ver_gt_greater	0
+ver_gt_smaller	1
+ver_lt_less	0
+ver_lt_greater	1
+log_debug_off	0
+log_debug_on	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

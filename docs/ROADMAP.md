@@ -1,6 +1,8 @@
 # ShellKit 路线图：三层架构与版本验收状态
 
-状态：2026-11-21 更新（当前已发布 **v1.4.1**：POSIX 子集与 bash core 的语义分叉 ——
+状态：2026-12-12 更新（当前已发布 **v1.10.0**：设备侧深度对齐 —— POSIX 子集扩面第一批，
+主库 184 个公开函数里 **60 个**在设备侧（busybox ash / dash）同名可用）——
+（历史：2026-11-21 更新（当前已发布 **v1.4.1**：POSIX 子集与 bash core 的语义分叉 ——
 同一套 API 写成两份实现，**差集就是缺陷清单**：本轮对拍挖出并修掉四条真分叉，
 外加一个只有真解释器才暴露的静默失效；17 项资产与系统包全部验签通过）。
 本文是**方向**，不是承诺 ——
@@ -515,6 +517,47 @@ push 失败（容器无 GitHub 凭据）⇒ 提交与 tag 留在本地、由本�
 | **stable 扩充**：28 个三条件候选全升（50 → 78 stable） | 既有三道门禁：`api-baseline-check` / `api-freeze-check` / `compatibility-check`；MIGRATING 有 1.7.0 → 1.8.0 承诺扩张段 |
 
 设计文档：`docs/superpowers/specs/2026-11-22-v1.8.0-contract-depth-design.md`。
+
+### v1.10.0 —— 设备侧深度对齐（POSIX 子集扩面第一批，已发布 2026-12-12）
+
+主线延续 v1.4.0 / v1.4.1 / v1.6.0 / v1.8.0 的「设备侧那一层」：**主库有的公开函数，
+设备侧也要有同名同义的那一份**。本版只做**扩面**（不加新的公开 API 面，只把既有
+API 在设备侧补齐），主库语义零变化。
+
+| 交付 | 判据 |
+| --- | --- |
+| **fs 组 6 个**：`fs_atomic_write` / `fs_atomic_copy` / `fs_ensure_line` / `fs_ensure_block` / `fs_ensure_symlink` / `fs_tmpdir` | 同名对拍 +21 个用例；设备侧绝对期望（ash 上跑）断言结构事实（内容逐字、权限位、幂等不增行、拒绝覆盖普通文件后原文件没被动过） |
+| **str 组 7 个**：`str_trim` / `str_lower` / `str_upper` / `str_repeat` / `str_contains` / `str_starts_with` / `str_ends_with` | 同名对拍 +22 个用例；POSIX 没有 `printf -v` ⇒ 用 `eval` 写回（值是字面量）；主库的 25 个保留名逐字镜像 |
+| **validate 组 8 个**：`validate_not_empty` / `validate_single_line` / `validate_key` / `validate_port` / `validate_ip` / `validate_abs_path` / `validate_url` / `validate_enum` | 同名对拍 +21 个用例；失败原因写进 `SK_VALIDATE_ERR`，消息逐字对齐主库英文原文 |
+| **覆盖棘轮**（新）：清单里标 `yes` 的每个函数都必须有判据 | `tests/test_posix_parity_coverage.sh`：四份判据文件（对拍 / 语义分叉 / 设备侧绝对期望 / POSIX 通用用例）逐个点名；不设豁免名单 |
+| **变异自证** ×4：`str_lower` 的 tr 方向 / `fs_atomic_write` 的 chmod / `validate_ip` 的段集合 / `str_repeat` 的计数 | 每处改坏后对拍必须出现差异；「变异没落到源码上」也要判红 |
+| 能力清单 37 → **60** | `bash tools/check_posix.sh --write` 重生成；第三列逐条写明限制（不是 `-`） |
+
+**过程中的两处实现取舍**（都写进了设计档）：
+
+1. `validate_single_line` 判「值里带 CR」：原计划用源码里的**字面 CR 字节** ——
+   但那个字节在编辑链路里会被悄悄弄丢（工具链重写这一行时它就没了）⇒ 门禁会退化成
+   「谁碰过这行谁负责补回来」。改成 `tr` 去掉 LF/CR 再比对，并把门禁从「查字节个数」
+   改成**查能力**（带 LF/CR 的值必须被拒）⇒ 实现怎么写都不影响判据的有效性。
+2. `validate_ip`：主库用一条 ERE 正则；POSIX 的 `case` 里 `|` 是**语法层**的分隔符，
+   展开出来的交替不成立（实测 dash 直接不匹配）⇒ 改成**逐段判定**（每段六个模式穷举），
+   与主库 ERE 的集合等价。
+
+**顺带修掉的门禁假阳性**：`check_posix.sh` 的 bashism 扫描是行级正则，把**字符串字面量**
+里的词也当成了 bash 语法（`awk` 程序里的 `function` 与双括号、错误消息里的 `source` 一词）
+⇒ 扫描改成先剥掉字符串再匹配，并给它加**自证**：代码里的 `local` 必须仍被抓到，
+字符串里的词必须不再被抓到。
+
+**对拍当场抓到的两处真缺陷**（不是本版引入，是既有缺陷被对拍翻出来）：
+
+- POSIX 的 `str_trim` 因为模式里多了一对转义引号 ⇒ 模式里带了字面引号 ⇒ 永远匹配不上
+  ⇒ 设备侧 `str_trim` 静默不生效（主库是对的）；
+- POSIX 的 `net_download` 少了主库的 `downloading:` 日志，且没有缓存复用、
+  `.part` 临时文件与镜像回退 ⇒ **语义不一致**。本版把它写成**声明过的差异**
+  （判据挪到设备侧绝对期望，不进同名对拍），对齐留给下一批。
+
+**下一批（已立项）**：os / net / conf 三组进子集 + `validate_version`（主库用 ERE 正则，
+POSIX 无正则 ⇒ 单独做）+ `net_download` 与主库对齐 + `fs_backup` / `fs_tmp_init`。
 
 ### 覆盖率长跑（立项，首批后置）
 

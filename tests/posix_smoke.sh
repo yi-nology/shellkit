@@ -572,7 +572,15 @@ fi
 if [ "$(cat "$FSDIR/a.txt" 2>/dev/null)" != "hello" ]; then
   smoke_fail "fs_atomic_write must write the content verbatim"
 fi
-if ls "$FSDIR" | grep -q '\.tmp\.'; then
+# 不用 ls | grep：那是 pipe-safety 门禁点名的写法（grep -q 命中即退 ⇒
+# 上游被 SIGPIPE 打死 ⇒ 调用方一开 pipefail 就误判失败）。用 glob 循环。
+__tmp_left=0
+for __f in "$FSDIR"/*; do
+  case "$__f" in
+    *.tmp.*) __tmp_left=1 ;;
+  esac
+done
+if [ "$__tmp_left" != "0" ]; then
   smoke_fail "fs_atomic_write must not leave a temporary file behind"
 fi
 
@@ -763,6 +771,20 @@ else
 fi
 if validate_enum "z" "a|b|c"; then
   smoke_fail "validate_enum must reject an unlisted value"
+fi
+
+# ---- net_download：设备侧绝对期望（与主库的语义差异见 capabilities.tsv）----
+if command -v curl >/dev/null 2>&1; then
+  printf 'hello\n' >"$TMP/dl-src.txt"
+  if net_download "file://$TMP/dl-src.txt" "$TMP/dl-dst.txt" 2>/dev/null; then
+    if [ "$(cat "$TMP/dl-dst.txt" 2>/dev/null)" != "hello" ]; then
+      smoke_fail "net_download must fetch the content verbatim"
+    fi
+  else
+    smoke_fail "net_download must download a file:// URL"
+  fi
+else
+  printf 'SKIP: net_download needs curl\n' >&2
 fi
 
 # ---- 清理 ----

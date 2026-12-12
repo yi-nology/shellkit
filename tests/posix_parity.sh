@@ -370,6 +370,37 @@ _pp_case_validate_enum_bad() {
   printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
 }
 
+# ---- 状态输出 / 版本比较 / 日志级别 / 下载 ----
+_pp_case_status_is_machine_human() {
+  status_is_machine
+}
+_pp_case_status_is_machine_machine() {
+  SHELLKIT_STATUS_MODE=machine
+  export SHELLKIT_STATUS_MODE
+  status_is_machine
+}
+_pp_case_status_extra_machine() {
+  SHELLKIT_STATUS_MODE=machine
+  export SHELLKIT_STATUS_MODE
+  status_extra "key=value"
+}
+_pp_case_ver_eq_same() { ver_eq 1.2.3 1.2.3; }
+_pp_case_ver_eq_diff() { ver_eq 1.2.3 1.2.4; }
+_pp_case_ver_gt_greater() { ver_gt 2.0.0 1.9.9; }
+_pp_case_ver_gt_smaller() { ver_gt 1.0.0 2.0.0; }
+_pp_case_ver_lt_less() { ver_lt 1.0.0 2.0.0; }
+_pp_case_ver_lt_greater() { ver_lt 2.0.0 1.0.0; }
+_pp_case_log_debug_off() { log_debug "quiet"; }
+_pp_case_log_debug_on() {
+  SHELLKIT_LOG_LEVEL=debug
+  export SHELLKIT_LOG_LEVEL
+  log_debug "loud"
+}
+# fs_ensure_file 是**只有 POSIX 子集有**的函数（主库没有）⇒ 不进对拍
+# （对拍的两边必须都有同一个函数才谈得上「同名同义」）。
+# net_download 与主库的语义有**已声明的差异**（见 capabilities.tsv 的理由列）
+# ⇒ 它的判据在 tests/posix_smoke.sh（设备侧绝对期望），不进对拍。
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -403,6 +434,9 @@ for _pp_name in \
   validate_ip_ok validate_ip_max validate_ip_bad validate_ip_leading_zero \
   validate_abs_path_ok validate_abs_path_relative \
   validate_url_ok validate_url_bad validate_url_no_host \
-  validate_enum_ok validate_enum_bad; do
+  validate_enum_ok validate_enum_bad \
+  status_is_machine_human status_is_machine_machine status_extra_machine \
+  ver_eq_same ver_eq_diff ver_gt_greater ver_gt_smaller ver_lt_less ver_lt_greater \
+  log_debug_off log_debug_on; do
   _pp_run "$_pp_name"
 done

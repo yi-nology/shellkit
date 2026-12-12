@@ -1024,6 +1024,37 @@ EXIT handler。此前链了 ⇒ 子 shell 退出时替父进程执行父进程�
 
 判据：`api-baseline-check` / `api-freeze-check` / `compatibility-check` 三道既有门禁全绿（无需新门禁）。
 
+### 1.9.0 → 1.10.0：设备侧深度对齐 —— POSIX 子集扩面（只加不改）
+
+主库一个字没动：公开函数仍是 184 个、stable 仍是 78 个、API 冻结清单不变。
+这一版只把**设备侧**（busybox ash / dash）能用的能力从 37 个扩到 60 个：
+
+| 组 | 新增 | 干什么 |
+|---|---|---|
+| 文件 | `fs_atomic_write`、`fs_atomic_copy`、`fs_ensure_line`、`fs_ensure_block`、`fs_ensure_symlink`、`fs_tmpdir` | 原子写（临时文件 + rename）、幂等追加、标记块替换、软链就位、临时目录 |
+| 字符串 | `str_trim`、`str_lower`、`str_upper`、`str_repeat`、`str_contains`、`str_starts_with`、`str_ends_with` | 原地改写变量 / 返回码型子串匹配 |
+| 校验 | `validate_not_empty`、`validate_single_line`、`validate_key`、`validate_port`、`validate_ip`、`validate_abs_path`、`validate_url`、`validate_enum` | 失败返回 1，并把原因写进 `SK_VALIDATE_ERR` |
+
+**你的设备侧脚本要不要改：不要。** 这 21 个函数在主库里本来就有（同一套语义），
+POSIX 子集之前只是「设备侧没有」⇒ 现在补上了。凡是**只**在设备侧跑的脚本，
+升级后可直接用。
+
+两条给「写 POSIX 子集的人」的注意事项：
+
+- `str_*` 收**变量名**并原地改写。POSIX 没有 `printf -v`，子集用 `eval` 写回 ——
+  值是**字面量**，不会被二次解析（值里的 `$`、反引号、空格都安全）。
+- 主库的 25 个**保留名**在 POSIX 侧逐字镜像（撞名照旧退 2）——
+  否则同一份调用在设备侧会被静默写错变量。
+
+一处**声明过的差异**：`net_download` 的语义与主库**不一致**（主库有缓存复用、
+`.part` 临时文件、镜像回退与 `downloading:` 日志，子集没有）⇒ 它的判据在设备侧
+绝对期望里，不进同名对拍；下一批对齐。`fs_atomic_write` / `fs_atomic_copy`
+则没有主库的 `SHELLKIT_DRY_RUN` 干跑层。
+
+判据：同名对拍 114 个用例逐字一致（两侧各跑一次比退出码/stdout/stderr）、
+设备侧绝对期望（ash 上跑）、**覆盖棘轮**（清单里标 yes 的函数必须都有判据）、
+四处**变异自证**（把实现改坏 ⇒ 对拍必须变红）。
+
 ### 1.8.0 → 1.9.0：进程层的信任边界（会改变结果的行为变化）
 
 本轮把 `proc_*` 的两条隐含假设变成显式判据。三条都只影响**本来就不可信的状态** ——
