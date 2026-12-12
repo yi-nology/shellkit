@@ -109,6 +109,10 @@ _m5='index($0, "_sp_cldel_j=$_sp_cldel_i") { sub(/=\$_sp_cldel_i/, "=0") }'
 _m7='index($0, "*\[!0-9A-Za-z.-\]*") { sub(/0-9A-Za-z\.\-\]/, "0-9A-Za-z.+-]") }'
 # M8：fs_backup 轮转时不排除原子写的 .tmp.?????? 临时文件 ⇒ 临时文件顶掉真备份
 _m8='index($0, "*.tmp.??????) continue ;;") { print "      : ;;"; next }'
+# M9：lock_release 不校验锁名 ⇒ ../evil 可拼出锁目录之外的路径
+_m9='$0 ~ /^lock_release\(\)/ { inrel=1 } inrel && /case/ { skip=1 } skip && /esac/ { print "  :"; skip=0; next } !skip'
+# M10：lock_acquire 被别人占用时退 1（主库退 3 = SK_PRECOND）
+_m10='index($0, "another instance is running:") && index($0, "_sp_lk_path") { getline; if ($0 ~ /return 3/) sub(/return 3/, "return 1"); print; next }'
 # M6：conf_set 写完不同步配置层
 _m6='index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"") { print "    :"; next }'
 
@@ -117,6 +121,8 @@ _mutate m5 "$_m5" && _must_be_caught m5
 _mutate m6 "$_m6" && _must_be_caught m6
 _mutate m7 "$_m7" && _must_be_caught m7
 _mutate m8 "$_m8" && _must_be_caught m8
+_mutate m9 "$_m9" && _must_be_caught m9
+_mutate m10 "$_m10" && _must_be_caught m10
 
 __yes_count=$(awk -F'\t' '$2=="yes"' "$CAP" | wc -l | tr -d ' ')
-echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；八处变异自证全部变红"
+echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；十处变异自证全部变红"

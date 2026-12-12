@@ -200,7 +200,7 @@ _sk_posix_trap_forget() {
     if [ "$_sp_tf_line" = "$_sp_tf_rest" ]; then
       _sp_tf_rest=""
     else
-      _sp_tf_rest=$(printf '%s\n' "$_sp_tf_rest" | sed -n '2,\$p')
+      _sp_tf_rest=$(printf '%s\n' "$_sp_tf_rest" | sed -n '2,$p')
     fi
     if [ "$_sp_tf_line" != "$_sp_tf_target" ]; then
       if [ -z "$_sp_tf_kept" ]; then
@@ -2179,27 +2179,25 @@ _sk_posix_lock_path() {
 
 # lock_acquire NAME [TIMEOUT] —— 拿锁（拿到即进清理栈）
 lock_acquire() {
-  if [ "$#" -lt 1 ] || [ -z "$1" ]; then
-    log_error "invalid lock name"
-    return 2
-  fi
-  case "$1" in
-    . | .. | *[!A-Za-z0-9_.-]*)
-      log_error "invalid lock name: $1"
+  case "${1:-}" in
+    '' | . | .. | *[!A-Za-z0-9_.-]*)
+      log_error "invalid lock name: ${1:-}"
       return 2
       ;;
   esac
   _sp_lk_path=$(_sk_posix_lock_path "$1")
-  _sp_lk_wait=0
-  if [ "$#" -ge 2 ]; then
-    _sp_lk_wait=$2
-  fi
+  _sp_lk_wait=${2:-0}
+  case "$_sp_lk_wait" in
+    '' | *[!0-9]*) _sp_lk_wait=0 ;;
+  esac
   _sp_lk_tries=0
   _sp_lk_stale=0
   while :; do
     if mkdir "$_sp_lk_path" 2>/dev/null; then
       printf '%s\n' "$$" >"$_sp_lk_path/pid" 2>/dev/null || true
-      trap_push "lock_release $1"
+      # 与主库 _sk_lock_hook 同一口径：清理栈里挂的是**静默**清理，
+      # 不是公开的 lock_release —— 否则退出时碰到别人的锁会多打一条错误。
+      trap_push "_sk_posix_lock_cleanup $1"
       trap_install
       return 0
     fi
@@ -2216,8 +2214,9 @@ lock_acquire() {
     fi
     _sp_lk_pid=$(cat "$_sp_lk_path/pid" 2>/dev/null || true)
     if [ -n "$_sp_lk_pid" ] && kill -0 "$_sp_lk_pid" 2>/dev/null; then
-      log_error "another instance is running: $1 ($_sp_lk_pid)"
-      return 1
+      # 与主库同一口径：被活着的实例占用 ⇒ 退 3（SK_PRECOND），消息带锁目录路径
+      log_error "another instance is running: $1 ($_sp_lk_path)"
+      return 3
     fi
     # 僵尸锁：持有者已经没了 ⇒ 回收（但只回收有限次）
     if [ "$_sp_lk_stale" -lt 3 ]; then
@@ -2226,8 +2225,8 @@ lock_acquire() {
       continue
     fi
     if [ "$_sp_lk_wait" -gt 0 ] && [ "$_sp_lk_tries" -ge "$_sp_lk_wait" ]; then
-      log_error "another instance is running: $1"
-      return 1
+      log_error "another instance is running: $1 ($_sp_lk_path)"
+      return 3
     fi
     _sp_lk_tries=$((_sp_lk_tries + 1))
     sleep 1
@@ -2236,27 +2235,61 @@ lock_acquire() {
 
 # lock_release NAME —— 放锁
 lock_release() {
-  if [ "$#" -lt 1 ] || [ -z "$1" ]; then
-    return 2
-  fi
+  # 与主库 _sk_lock_name_ok 同一口径：名字会变成路径，必须先挡住 ../ 与斜杠
+  case "${1:-}" in
+    '' | . | .. | *[!A-Za-z0-9_.-]*)
+      log_error "invalid lock name: ${1:-}"
+      return 2
+      ;;
+  esac
   _sp_lr_path=$(_sk_posix_lock_path "$1")
   if [ ! -d "$_sp_lr_path" ]; then
-    # 锁已经不在了 ⇒ 但清理栈里可能还挂着一条 release ⇒ 照样摘掉，
+    # 锁已经不在了 ⇒ 但清理栈里可能还挂着一条清理 ⇒ 照样摘掉，
     # 否则退出时它还会再跑一次（那时锁可能已经被别人拿到了）。
-    _sk_posix_trap_forget "lock_release $1"
+    _sk_posix_trap_forget "_sk_posix_lock_cleanup $1"
     return 0
   fi
   # 只删**自己持有**的锁（#171）：
   # 原来无条件 rm -rf ⇒ 手动释放后锁被别人拿到 ⇒ 退出清理栈再跑一次
   # release ⇒ 把**别人**的锁删掉 ⇒ 两边都能进临界区 ⇒ 互斥静默失效。
   _sp_lr_pid=$(cat "$_sp_lr_path/pid" 2>/dev/null || true)
-  if [ -n "$_sp_lr_pid" ] && [ "$_sp_lr_pid" != "$$" ]; then
-    log_error "the lock is held by another process: $1 (pid $_sp_lr_pid)"
+  # pid 文件缺失/为空时也不能当自己的锁删（与主库 [ "$__pid" != "$$" ] 一致）
+  if [ "$_sp_lr_pid" != "$$" ]; then
+    log_error "lock is held by another process: $1 (pid ${_sp_lr_pid:-?})"
     return 3
   fi
   rm -rf "$_sp_lr_path" 2>/dev/null || true
   # 告诉清理栈「这条已经手工做过了」⇒ 退出时不要再跑。
-  _sk_posix_trap_forget "lock_release $1"
+  _sk_posix_trap_forget "_sk_posix_lock_cleanup $1"
+  return 0
+}
+
+# _sk_posix_lock_cleanup NAME —— 退出时的静默锁清理（对应主库 _sk_lock_cleanup_all）
+#
+# 只删**自己持有**的锁；别人的锁（或空 pid）不碰、也不报错 ——
+# 「拒绝并打印 lock is held by another process」是手动调 lock_release 时的语义。
+_sk_posix_lock_cleanup() {
+  _sp_lc_dir=$(_sk_posix_lock_path "${1:-}")
+  _sp_lc_pid=$(cat "$_sp_lc_dir/pid" 2>/dev/null || true)
+  if [ -n "${_sp_lc_pid:-}" ] && [ "$_sp_lc_pid" = "$$" ]; then
+    rm -rf "$_sp_lc_dir" 2>/dev/null || true
+  fi
+  _sk_posix_trap_forget "_sk_posix_lock_cleanup ${1:-}"
+  return 0
+}
+
+# lock_held NAME —— 返回码判断是否被占；被占时 stdout 输出持有者 pid
+lock_held() {
+  # 与主库 lock_held 同一口径：非法锁名静默退 2（不打印日志）
+  case "${1:-}" in
+    '' | . | .. | *[!A-Za-z0-9_.-]*) return 2 ;;
+  esac
+  _sp_lh_dir=$(_sk_posix_lock_path "$1")
+  if [ ! -d "$_sp_lh_dir" ]; then
+    return 1
+  fi
+  _sp_lh_pid=$(cat "$_sp_lh_dir/pid" 2>/dev/null || true)
+  printf '%s\n' "${_sp_lh_pid:-}"
   return 0
 }
 

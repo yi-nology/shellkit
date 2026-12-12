@@ -941,6 +941,46 @@ if [ "$SK_VALIDATE_ERR" != "invalid version: x.y.z" ]; then
   smoke_fail "validate_version must write the reason into SK_VALIDATE_ERR"
 fi
 
+# ---- lock：占用退 3 / 锁名路径穿越拦截 / 空 pid 不删 / lock_held ----
+LK="$TMP/locks"
+mkdir -p "$LK"
+SHELLKIT_LOCK_DIR="$LK"
+export SHELLKIT_LOCK_DIR
+lock_acquire demo 2>/dev/null
+if [ "$(lock_held demo)" != "$$" ]; then
+  smoke_fail "lock_held must report our pid"
+fi
+if lock_acquire demo 2>/dev/null; then
+  smoke_fail "lock_acquire must refuse a held lock"
+else
+  RC=$?
+  if [ "$RC" != "3" ]; then
+    smoke_fail "lock_acquire must exit 3 when another instance is alive (got $RC)"
+  fi
+fi
+if lock_release "../evil" 2>/dev/null; then
+  smoke_fail "lock_release must reject a path-traversing lock name"
+fi
+if lock_held "../evil" 2>/dev/null; then
+  smoke_fail "lock_held must reject a path-traversing lock name"
+fi
+printf '1\n' >"$LK/shellkit-demo.lock/pid"
+if lock_release demo 2>/dev/null; then
+  smoke_fail "lock_release must refuse a lock held by another pid"
+fi
+if [ ! -d "$LK/shellkit-demo.lock" ]; then
+  smoke_fail "lock_release must not delete a lock held by another pid"
+fi
+: >"$LK/shellkit-demo.lock/pid"
+if lock_release demo 2>/dev/null; then
+  smoke_fail "lock_release must refuse an empty-pid lock"
+fi
+printf '%s\n' "$$" >"$LK/shellkit-demo.lock/pid"
+lock_release demo 2>/dev/null
+if lock_held demo >/dev/null 2>&1; then
+  smoke_fail "lock_held must return 1 after release"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

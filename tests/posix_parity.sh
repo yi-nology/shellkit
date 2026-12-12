@@ -807,6 +807,55 @@ _pp_case_validate_version_bad() {
   printf 'rejected=%s last_err=[%s]\n' "$_pp_rc" "$SK_VALIDATE_ERR"
 }
 
+# ---- lock：同名同义（占用退 3 / 名字校验 / 空 pid 不删 / lock_held）----
+_pp_case_lock_acquire_ok() {
+  SHELLKIT_LOCK_DIR="$_pp_tmp/lk1"
+  export SHELLKIT_LOCK_DIR
+  mkdir -p "$SHELLKIT_LOCK_DIR"
+  lock_acquire demo
+  if [ "$(lock_held demo)" = "$$" ]; then printf 'self\n'; else printf 'other\n'; fi
+  lock_release demo
+}
+_pp_case_lock_acquire_busy() {
+  SHELLKIT_LOCK_DIR="$_pp_tmp/lk2"
+  export SHELLKIT_LOCK_DIR
+  mkdir -p "$SHELLKIT_LOCK_DIR"
+  lock_acquire demo
+  lock_acquire demo
+}
+_pp_case_lock_acquire_badname() { lock_acquire "../evil"; }
+_pp_case_lock_acquire_noargs() { lock_acquire; }
+_pp_case_lock_held_free() {
+  SHELLKIT_LOCK_DIR="$_pp_tmp/lk3"
+  export SHELLKIT_LOCK_DIR
+  mkdir -p "$SHELLKIT_LOCK_DIR"
+  lock_held demo
+}
+_pp_case_lock_held_badname() { lock_held "../evil"; }
+_pp_case_lock_release_badname() { lock_release "../evil"; }
+_pp_case_lock_release_other() {
+  SHELLKIT_LOCK_DIR="$_pp_tmp/lk4"
+  export SHELLKIT_LOCK_DIR
+  mkdir -p "$SHELLKIT_LOCK_DIR"
+  lock_acquire demo
+  printf '1\n' >"$_pp_tmp/lk4/shellkit-demo.lock/pid"
+  lock_release demo
+  _pp_rc=$?
+  [ -d "$_pp_tmp/lk4/shellkit-demo.lock" ] && printf 'kept\n'
+  return "$_pp_rc"
+}
+_pp_case_lock_release_empty_pid() {
+  SHELLKIT_LOCK_DIR="$_pp_tmp/lk5"
+  export SHELLKIT_LOCK_DIR
+  mkdir -p "$SHELLKIT_LOCK_DIR"
+  lock_acquire demo
+  : >"$_pp_tmp/lk5/shellkit-demo.lock/pid"
+  lock_release demo
+  _pp_rc=$?
+  [ -d "$_pp_tmp/lk5/shellkit-demo.lock" ] && printf 'kept\n'
+  return "$_pp_rc"
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -859,6 +908,9 @@ for _pp_name in \
   os_desktop_env_none os_desktop_env_priority \
   fs_backup_rotate fs_backup_ignore_tmp fs_backup_bad_keep fs_backup_noargs \
   fs_backup_missing fs_tmp_init_cleanup \
-  validate_version_ok validate_version_quirks validate_version_bad; do
+  validate_version_ok validate_version_quirks validate_version_bad \
+  lock_acquire_ok lock_acquire_busy lock_acquire_badname lock_acquire_noargs \
+  lock_held_free lock_held_badname lock_release_badname lock_release_other \
+  lock_release_empty_pid; do
   _pp_run "$_pp_name"
 done

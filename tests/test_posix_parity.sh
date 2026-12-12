@@ -204,6 +204,15 @@ fs_tmp_init_cleanup	0
 validate_version_ok	0
 validate_version_quirks	0
 validate_version_bad	0
+lock_acquire_ok	0
+lock_acquire_busy	3
+lock_acquire_badname	2
+lock_acquire_noargs	2
+lock_held_free	1
+lock_held_badname	2
+lock_release_badname	2
+lock_release_other	3
+lock_release_empty_pid	3
 PARITY_EOF
 
 # ------------------------------------------------------------------

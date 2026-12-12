@@ -137,7 +137,7 @@ mkdir -p "$SHELLKIT_LOCK_DIR/shellkit-demo.lock"
 printf '%s\n' "$$" >"$SHELLKIT_LOCK_DIR/shellkit-demo.lock/pid"
 out=$(_posix 'lock_acquire demo' 2>&1)
 rc=$?
-assert_eq 1 "$rc" "lock_acquire refuses when another instance is alive"
+assert_eq 3 "$rc" "lock_acquire refuses when another instance is alive"
 assert_contains "$out" "another instance is running" "the refusal says why"
 rm -rf "$SHELLKIT_LOCK_DIR"
 

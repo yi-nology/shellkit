@@ -190,10 +190,7 @@ _reason_for() {
       printf '%s' "交互在无人值守的设备侧用不上"
       return 0
       ;;
-    lock_held)
-      printf '%s' "POSIX 子集只提供拿锁与放锁"
-      return 0
-      ;;
+
     svc_*)
       printf '%s' "systemd / launchd 的服务单元在设备侧不存在"
       return 0
@@ -343,8 +340,14 @@ _yes_note_for() {
     proc_start | proc_stop | proc_is_running | proc_watchdog)
       printf '%s' "POSIX 子集提供同名版本（语义与返回码一致）：没有作业控制 ⇒ 靠 setsid 拿进程组，拿不到时只停主进程；状态从 /proc/<pid>/stat 读，查不到时退化成 kill -0；与主库同名，两份不要同时加载"
       ;;
-    lock_acquire | lock_release)
-      printf '%s' "POSIX 子集提供同名版本：只删**自己持有**的锁（持有者 pid 不是自己就拒绝）；lock_acquire 建不出锁目录时立刻报错返回 3（不重试）；释放后从退出清理栈里摘掉自己那条 —— 否则退出清理会删掉别人后来拿到的锁"
+    lock_acquire)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；被活着的实例占用退 3 并报锁目录路径）。差别：锁目录**建不出来**时（父路径不存在/是文件）立刻报 cannot create the lock directory 退 3 —— 主库此时会重试 3 次僵尸回收再报 another instance is running（退出码同为 3）"
+      ;;
+    lock_release)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；只删**自己持有**的锁，持有者 pid 不是自己就拒绝退 3 —— pid 为空也拒绝；释放后从退出清理栈里摘掉自己那条，否则退出清理会删掉别人后来拿到的锁）"
+      ;;
+    lock_held)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；锁着退 0 并输出持有者 pid；没锁退 1）"
       ;;
     retry)
       printf '%s' "POSIX 子集提供同名版本：带退避（SHELLKIT_RETRY_DELAY / _BACKOFF / _MAX_DELAY），退出码 2 与 3 不重试；SHELLKIT_RETRY_ON 非空时只重试名单里的退出码"

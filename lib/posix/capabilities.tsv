@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 77 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 78 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -61,9 +61,9 @@ git_tag	no	git 领域抽象在设备侧用不上
 git_worktree_add	no	git 领域抽象在设备侧用不上
 http_github_latest_tag	no	POSIX 子集不给 HTTP 客户端
 http_github_release_asset	no	POSIX 子集不给 HTTP 客户端
-lock_acquire	yes	POSIX 子集提供同名版本：只删**自己持有**的锁（持有者 pid 不是自己就拒绝）；lock_acquire 建不出锁目录时立刻报错返回 3（不重试）；释放后从退出清理栈里摘掉自己那条 —— 否则退出清理会删掉别人后来拿到的锁
-lock_held	no	POSIX 子集只提供拿锁与放锁
-lock_release	yes	POSIX 子集提供同名版本：只删**自己持有**的锁（持有者 pid 不是自己就拒绝）；lock_acquire 建不出锁目录时立刻报错返回 3（不重试）；释放后从退出清理栈里摘掉自己那条 —— 否则退出清理会删掉别人后来拿到的锁
+lock_acquire	yes	POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；被活着的实例占用退 3 并报锁目录路径）。差别：锁目录**建不出来**时（父路径不存在/是文件）立刻报 cannot create the lock directory 退 3 —— 主库此时会重试 3 次僵尸回收再报 another instance is running（退出码同为 3）
+lock_held	yes	POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；锁着退 0 并输出持有者 pid；没锁退 1）
+lock_release	yes	POSIX 子集提供同名版本：与主库同一口径（锁名非法退 2；只删**自己持有**的锁，持有者 pid 不是自己就拒绝退 3 —— pid 为空也拒绝；释放后从退出清理栈里摘掉自己那条，否则退出清理会删掉别人后来拿到的锁）
 log_debug	yes	POSIX 子集提供同名版本：与主库同一口径（收**全部**参数；OK 的标签是 " OK "；小节标题是 "==> 标题"；log_error 同时记下 SK_ERRMSG）
 log_error	yes	POSIX 子集提供同名版本：与主库同一口径（收**全部**参数；OK 的标签是 " OK "；小节标题是 "==> 标题"；log_error 同时记下 SK_ERRMSG）
 log_info	yes	POSIX 子集提供同名版本：与主库同一口径（收**全部**参数；OK 的标签是 " OK "；小节标题是 "==> 标题"；log_error 同时记下 SK_ERRMSG）

@@ -82,6 +82,10 @@ lock_acquire semtest >/dev/null 2>&1
 if [ ! -d "$LOCKDIR/shellkit-semtest.lock" ]; then
   sem_fail 'S171-1: lock_acquire did not create the lock directory'
 fi
+# 正向对照：清理动作确实已登记进栈（否则下面「已摘除」的断言会假绿）
+if ! printf "%s\n" "$_SK_POSIX_TRAP_CMDS" | grep -qF "_sk_posix_lock_cleanup semtest"; then
+  sem_fail 'S171-1: lock_acquire did not register the lock cleanup action'
+fi
 
 # 把锁的持有者改成「别人」（另一个还活着的 pid）
 printf "%s\n" "$$" >"$LOCKDIR/shellkit-semtest.lock/pid"
@@ -109,7 +113,7 @@ if [ -d "$LOCKDIR/shellkit-semtest.lock" ]; then
 fi
 
 # 清理栈里必须**没有**那条 release 了（否则退出清理会再删一次别人的锁）
-if printf "%s\n" "$_SK_POSIX_TRAP_CMDS" | grep -qF "lock_release semtest"; then
+if printf "%s\n" "$_SK_POSIX_TRAP_CMDS" | grep -qF "_sk_posix_lock_cleanup semtest"; then
   sem_fail 'S171-2: the cleanup stack still holds the release action (the exit path would delete someone else lock)'
 fi
 
