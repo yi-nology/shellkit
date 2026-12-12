@@ -2,6 +2,14 @@
 本文件由 `tools/release.sh` 在发版时自动追加，已发布的小节不要手改。
 最新的在最前面。每一条对应一个提交 —— 要看「为什么」而不是「改了什么」，读 `docs/MIGRATING.md`。
 
+## 1.11.0 — 2026-12-12
+
+d267780 fix(core): 主库里另外 4 处 tr 字符类调用一并收口（同一根因）
+034a0ce fix(net): POSIX 的 net_download 与主库对齐（v1.10.0 记下的那处语义分叉）
+5dea619 feat(posix): 配置层全量进设备侧 + 下载层对齐 + 主库两处 bug 修复
+6e02eea fix(test): 没有下载工具的判据不能靠清空 PATH —— busybox ash 自带 wget applet
+240d2e6 chore(coverage): 在门禁同 runner 重生成覆盖基线（config / net）+ 站点 POSIX 页同步
+
 ## 1.10.0 — 2026-12-12
 
 adb0b70 docs(spec): v1.10.0 设计档 —— 设备侧深度对齐（POSIX 子集扩面第一批）
