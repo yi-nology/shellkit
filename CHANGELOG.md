@@ -2,6 +2,18 @@
 本文件由 `tools/release.sh` 在发版时自动追加，已发布的小节不要手改。
 最新的在最前面。每一条对应一个提交 —— 要看「为什么」而不是「改了什么」，读 `docs/MIGRATING.md`。
 
+## 1.12.0 — 2026-12-12
+
+7e68f88 docs(roadmap): 记上 v1.11.0 已发布与对拍抓出的两处主库 bug
+a43736b docs(roadmap): 去掉头部重复的一句说明
+4b89f84 feat(posix): 发行版与桌面探测 6 个函数进设备侧
+01590e7 feat(posix): fs_backup 与 fs_tmp_init 进设备侧
+cfffa5a test(posix): 修正 fs_backup 冒烟断言（保留最新 v2）并去掉 grep -q 管道
+f151664 feat(posix): validate_version 进设备侧 —— 与主库 ERE 严格等价的判定 + 模糊差分
+b65416a docs(site): 同步 POSIX 页投影（v1.12.0 发行版/备份/validate_version）
+ab3b864 test(posix): 理由门禁的变异自证同步 os.sh 新兜底理由
+b4b675f test(posix): 理由门禁的变异自证改打 os_sha256（os_distro_id 已是 yes）
+
 ## 1.11.0 — 2026-12-12
 
 d267780 fix(core): 主库里另外 4 处 tr 字符类调用一并收口（同一根因）
