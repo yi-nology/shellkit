@@ -907,8 +907,8 @@ done
 if [ "$_bk_n" != "1" ]; then
   smoke_fail "fs_backup must keep only KEEP backups"
 fi
-if ! cat "$TMP"/fs/bk.txt.bak.* 2>/dev/null | grep -q '^v1$'; then
-  smoke_fail "fs_backup must back up the previous content"
+if ! grep -q '^v2$' "$TMP"/fs/bk.txt.bak.*; then
+  smoke_fail "fs_backup must keep the newest backup (v2)"
 fi
 if fs_backup "$BK" abc 2>/dev/null; then
   smoke_fail "fs_backup must reject a non-numeric KEEP"
