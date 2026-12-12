@@ -63,6 +63,48 @@ _sk_shell_quote() {
   printf "'%s'" "$__out"
 }
 
+# _SK_STR_TR_CLASS —— 这个系统的 tr 认不认 POSIX 字符类（探一次，记住结果）
+#
+# 为什么要有这个探针：有些系统的 tr（**某些 busybox 构建**）不认 POSIX 字符类 ——
+# tr '[:upper:]' '[:lower:]' 会把方括号里的内容当成 8 个字面字符去映射，
+# 于是字母**原样不动** ⇒ 「转了但没转」，**静默失效**。
+# 设备侧更隐蔽：busybox ash 以 standalone 模式跑时用的是 **busybox 自带的 tr**
+# （不走 PATH）⇒ 同一份脚本在 Linux 上转得好好的，在设备上不动。
+_SK_STR_TR_CLASS=""
+
+# _sk_str_tr_has_class —— tr 认不认 POSIX 字符类（认返回 0）
+_sk_str_tr_has_class() {
+  if [ -z "$_SK_STR_TR_CLASS" ]; then
+    if [ "$(printf 'A' | tr '[:upper:]' '[:lower:]')" = "a" ]; then
+      _SK_STR_TR_CLASS=1
+    else
+      _SK_STR_TR_CLASS=0
+    fi
+  fi
+  [ "$_SK_STR_TR_CLASS" = "1" ]
+}
+
+# _sk_str_lower TEXT —— 转小写
+#
+# 字符类可用时用字符类（Unicode locale 下也能转非 ASCII 字母）；
+# 不可用时退回显式 ASCII 范围（每个 tr 都认这个）⇒ 不再静默不转。
+_sk_str_lower() {
+  if _sk_str_tr_has_class; then
+    printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'
+  else
+    printf '%s' "${1:-}" | tr 'A-Z' 'a-z'
+  fi
+}
+
+# _sk_str_upper TEXT —— 转大写
+_sk_str_upper() {
+  if _sk_str_tr_has_class; then
+    printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]'
+  else
+    printf '%s' "${1:-}" | tr 'a-z' 'A-Z'
+  fi
+}
+
 # str_trim VAR —— 去掉首尾空白，原地改写该变量
 # @exitcode 0 成功
 # @exitcode 2 参数错（变量名非法或用了库保留名）
@@ -88,7 +130,7 @@ str_lower() {
   _sk_is_name "$__n" || return "$SK_USAGE"
   _sk_check_out_name "$__n" || return $?
   __v=$(_sk_ref_get "$__n") || return $?
-  printf -v "$__n" '%s' "$(printf '%s' "$__v" | tr '[:upper:]' '[:lower:]')"
+  printf -v "$__n" '%s' "$(_sk_str_lower "$__v")"
 }
 
 # str_upper VAR —— 转大写，原地改写该变量（3.2 没有大写展开语法）
@@ -101,7 +143,7 @@ str_upper() {
   _sk_is_name "$__n" || return "$SK_USAGE"
   _sk_check_out_name "$__n" || return $?
   __v=$(_sk_ref_get "$__n") || return $?
-  printf -v "$__n" '%s' "$(printf '%s' "$__v" | tr '[:lower:]' '[:upper:]')"
+  printf -v "$__n" '%s' "$(_sk_str_upper "$__v")"
 }
 
 # str_contains HAYSTACK NEEDLE —— 返回码；空 needle 恒返回 1

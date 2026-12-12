@@ -719,6 +719,49 @@ _sp_set_var() {
   eval "$1=\"\$2\""
 }
 
+# _sp_tr_has_class —— 这个系统的 tr 认不认 POSIX 字符类（探一次，记住结果）
+#
+# 为什么要有这个探针：有些系统的 tr（**某些 busybox 构建**）不认 POSIX 字符类 ——
+# tr '[:upper:]' '[:lower:]' 会把方括号里的内容当成 8 个字面字符去映射，
+# 字母**原样不动** ⇒ 「转了但没转」，**静默失效**。
+# 设备侧更隐蔽：busybox ash 以 standalone 模式跑时用的是 **busybox 自带的 tr**
+# （不走 PATH）⇒ 同一份脚本在 Linux 上转得好好的，在设备上不动。
+_sp_tr_class=""
+
+# _sp_tr_has_class —— tr 认不认 POSIX 字符类（认返回 0）
+_sp_tr_has_class() {
+  if [ -z "$_sp_tr_class" ]; then
+    if [ "$(printf 'A' | tr '[:upper:]' '[:lower:]')" = "a" ]; then
+      _sp_tr_class=1
+    else
+      _sp_tr_class=0
+    fi
+  fi
+  [ "$_sp_tr_class" = "1" ]
+}
+
+# _sp_str_lower TEXT —— 转小写（与主库 _sk_str_lower 同一口径）
+_sp_str_lower() {
+  if _sp_tr_has_class; then
+    printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'
+  else
+    # 故意用显式范围而不是字符类：这条分支存在的意义就是「这个 tr 不认字符类」
+    # shellcheck disable=SC2018,SC2019
+    printf '%s' "${1:-}" | tr 'A-Z' 'a-z'
+  fi
+}
+
+# _sp_str_upper TEXT —— 转大写（与主库 _sk_str_upper 同一口径）
+_sp_str_upper() {
+  if _sp_tr_has_class; then
+    printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]'
+  else
+    # 同上：这条分支就是给「不认字符类的 tr」用的
+    # shellcheck disable=SC2018,SC2019
+    printf '%s' "${1:-}" | tr 'a-z' 'A-Z'
+  fi
+}
+
 # str_trim VAR —— 去掉首尾空白，原地改写该变量
 str_trim() {
   if [ "$#" -lt 1 ]; then
@@ -750,7 +793,7 @@ str_lower() {
   _sp_is_name "$_sp_sl_n" || return 2
   _sp_check_out_name "$_sp_sl_n" || return $?
   _sp_sl_v=$(_sp_ref_get "$_sp_sl_n") || return $?
-  _sp_set_var "$_sp_sl_n" "$(printf '%s' "$_sp_sl_v" | tr '[:upper:]' '[:lower:]')"
+  _sp_set_var "$_sp_sl_n" "$(_sp_str_lower "$_sp_sl_v")"
 }
 
 # str_upper VAR —— 转大写，原地改写该变量
@@ -763,7 +806,7 @@ str_upper() {
   _sp_is_name "$_sp_su_n" || return 2
   _sp_check_out_name "$_sp_su_n" || return $?
   _sp_su_v=$(_sp_ref_get "$_sp_su_n") || return $?
-  _sp_set_var "$_sp_su_n" "$(printf '%s' "$_sp_su_v" | tr '[:lower:]' '[:upper:]')"
+  _sp_set_var "$_sp_su_n" "$(_sp_str_upper "$_sp_su_v")"
 }
 
 # str_contains HAYSTACK NEEDLE —— 返回码；空 needle 恒返回 1

@@ -154,13 +154,13 @@ status_state_valid	yes	POSIX 子集提供同名版本：与主库同一口径（
 status_version	yes	POSIX 子集提供同名版本：与主库同一口径（human 模式用 %b 解释转义、缺参不报错；机器模式输出 STATE/VERSION/EXTRA 行）
 str_contains	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
 str_ends_with	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
-str_lower	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
+str_lower	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）；大小写转换先探一次 tr 认不认 POSIX 字符类（某些 busybox 构建不认 ⇒ 字母原样不动的静默失效），不认时退回显式 ASCII 范围
 str_parse_indices	no	选区串是交互层的输入，设备侧用不上
-str_repeat	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
+str_repeat	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）；大小写转换先探一次 tr 认不认 POSIX 字符类（某些 busybox 构建不认 ⇒ 字母原样不动的静默失效），不认时退回显式 ASCII 范围
 str_starts_with	yes	POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）
 str_suggest	no	给候选建议要算编辑距离（主库实现见 str.sh），设备侧用不上
-str_trim	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
-str_upper	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）
+str_trim	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）；大小写转换先探一次 tr 认不认 POSIX 字符类（某些 busybox 构建不认 ⇒ 字母原样不动的静默失效），不认时退回显式 ASCII 范围
+str_upper	yes	POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）；大小写转换先探一次 tr 认不认 POSIX 字符类（某些 busybox 构建不认 ⇒ 字母原样不动的静默失效），不认时退回显式 ASCII 范围
 svc_daemon_reload	no	systemd / launchd 的服务单元在设备侧不存在
 svc_disable	no	systemd / launchd 的服务单元在设备侧不存在
 svc_disable_now	no	systemd / launchd 的服务单元在设备侧不存在

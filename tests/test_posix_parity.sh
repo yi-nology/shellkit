@@ -147,6 +147,8 @@ ver_lt_less	0
 ver_lt_greater	1
 log_debug_off	0
 log_debug_on	0
+str_lower_classless_tr	0
+str_upper_classless_tr	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

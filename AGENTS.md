@@ -606,6 +606,18 @@ busybox ash 上，混进一个 `local` 或 `[[ ]]` 不是报错，是**整个脚
       --to-line $(grep -n '^_sk_fs_no_symlink_below()' lib/core/fs.sh | cut -d: -f1)  # 变异位点
     make site                         # 构建文档站（先从 docs/ 同步，再查产物内部链接）
 
+45. **`tr` 的 POSIX 字符类不是所有构建都认**：`tr '[:upper:]' '[:lower:]'` 在 GNU coreutils
+    上正常，在**某些 busybox 构建**上会把方括号里的内容当成 8 个**字面字符**去映射
+    ⇒ 字母原样不动 ⇒ 「转了但没转」的**静默失效**（返回码 0、输出看着正常）。
+    设备侧更隐蔽：**busybox ash 以 standalone 模式跑时用的是 busybox 自带的 tr（不走 PATH）**
+    ⇒ 同一份脚本在普通 Linux 上转得好好的，在设备上不动；CI 的普通 runner 上也永远看不到
+    （它有 GNU coreutils）。
+    ⇒ 判据不能只在「普通 runner」上跑 —— 要有一个**替身**把这条路径钉住：
+    `tests/lib/classless_tr.sh` 写一个不认字符类的 tr（按字面逐字符映射），
+    把它放在 PATH 前面跑一遍。⇒ 主库与 POSIX 子集都用**探针 + 显式范围兜底**
+    （`_sk_str_tr_has_class` / `_sp_tr_has_class`：先拿 'A' 试一次，认得字符类就用
+    字符类（Unicode locale 下也能转非 ASCII 字母），不认就退回 `tr 'A-Z' 'a-z'`）。
+
 ## 发版
 
 `VERSION` 是唯一真相源，pot 头、README、`site/index.md` 与 `site/en/index.md` 都是它的**手抄投影**。所以发版不许手工改：

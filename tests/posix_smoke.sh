@@ -16,9 +16,10 @@
 # 源码里的 $_sp_go_pgid 这类字面量），不是当前 shell 的变量。
 set -u
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="${SK_POSIX_LIB:-}"
 if [ -z "$LIB" ]; then
-  LIB="$(cd "$(dirname "$0")/.." && pwd)/lib/posix/shellkit-posix.sh"
+  LIB="$ROOT/lib/posix/shellkit-posix.sh"
 fi
 if [ ! -f "$LIB" ]; then
   printf 'FAIL: the POSIX subset is missing: %s
@@ -785,6 +786,24 @@ if command -v curl >/dev/null 2>&1; then
   fi
 else
   printf 'SKIP: net_download needs curl\n' >&2
+fi
+
+# ---- tr 不认 POSIX 字符类时（某些 busybox 构建）仍要转得动 ----
+# 这一条在 busybox ash 上跑最有价值：设备侧跑的正是那个解释器，
+# 而 busybox ash 以 standalone 模式跑时用的是 **busybox 自带的 tr**（不走 PATH）
+# ⇒ 某些 busybox 构建的 tr 不认 POSIX 字符类 ⇒ 「转了但没转」的静默失效。
+STUBDIR="$TMP/stubtr"
+if sh "$ROOT/tests/lib/classless_tr.sh" "$STUBDIR" 2>/dev/null; then
+  OUT=$(PATH="$STUBDIR:$PATH" sh -c '. "$1"; v="MiXeD Case"; str_lower v; printf "%s" "$v"' _ "$LIB" 2>/dev/null)
+  if [ "$OUT" != "mixed case" ]; then
+    smoke_fail "str_lower must work when tr does not support POSIX character classes (got [$OUT])"
+  fi
+  OUT=$(PATH="$STUBDIR:$PATH" sh -c '. "$1"; v="MiXeD Case"; str_upper v; printf "%s" "$v"' _ "$LIB" 2>/dev/null)
+  if [ "$OUT" != "MIXED CASE" ]; then
+    smoke_fail "str_upper must work when tr does not support POSIX character classes (got [$OUT])"
+  fi
+else
+  smoke_fail "cannot build the class-less tr stub"
 fi
 
 # ---- 清理 ----

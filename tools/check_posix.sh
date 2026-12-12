@@ -382,7 +382,7 @@ _yes_note_for() {
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缺参数报用法错退 2；带 MODE 时 chmod 失败也不报错）"
       ;;
     str_trim | str_lower | str_upper | str_repeat)
-      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）"
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（收**变量名**、原地改写；变量名非法退 2、撞库保留名退 2）。差别：主库用 printf -v 写回（bash 专有），POSIX 子集用 eval 写回（值是字面量，不会被二次解析）；大小写转换先探一次 tr 认不认 POSIX 字符类（某些 busybox 构建不认 ⇒ 字母原样不动的静默失效），不认时退回显式 ASCII 范围"
       ;;
     str_contains | str_starts_with | str_ends_with)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）"

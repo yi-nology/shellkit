@@ -46,6 +46,15 @@ else
   . "$_pp_posix_lib" || exit 1
 fi
 
+# 判据用例有时要在**子进程**里再跑一遍（tr 能力探测的结果是缓存的，子进程
+# 才是干净的）⇒ 记下「这一侧用哪个解释器、加载哪份库」。
+_pp_self_shell="sh"
+_pp_self_lib=$_pp_posix_lib
+if [ "$_pp_side" = "bash" ]; then
+  _pp_self_shell=bash
+  _pp_self_lib="$_pp_root/lib/bootstrap.sh"
+fi
+
 _pp_tmp=$(mktemp -d "${TMPDIR:-/tmp}/sk-parity.XXXXXX") || exit 1
 trap 'rm -rf "$_pp_tmp"' 0 1 2 15
 
@@ -401,6 +410,30 @@ _pp_case_log_debug_on() {
 # net_download 与主库的语义有**已声明的差异**（见 capabilities.tsv 的理由列）
 # ⇒ 它的判据在 tests/posix_smoke.sh（设备侧绝对期望），不进对拍。
 
+# ---- tr 不认 POSIX 字符类时（某些 busybox 构建）仍要转得动 ----
+# 为什么要有这条：某些 busybox 构建的 tr 不认 POSIX 字符类 ⇒
+# tr '[:upper:]' '[:lower:]' 把方括号当成 8 个字面字符 ⇒ 字母原样不动
+# ⇒ 「转了但没转」的静默失效。设备侧更隐蔽：busybox ash 以 standalone 模式
+# 跑时用的是 busybox 自带的 tr（不走 PATH）⇒ 普通 runner 上永远看不到。
+_pp_case_str_lower_classless_tr() {
+  sh "$_pp_root/tests/lib/classless_tr.sh" "$_pp_tmp/stub" || return 1
+  PATH="$_pp_tmp/stub:$PATH" "$_pp_self_shell" -c '
+    . "$1"
+    v="MiXeD Case"
+    str_lower v
+    printf "%s" "$v"
+  ' _ "$_pp_self_lib" 2>/dev/null
+}
+_pp_case_str_upper_classless_tr() {
+  sh "$_pp_root/tests/lib/classless_tr.sh" "$_pp_tmp/stub" || return 1
+  PATH="$_pp_tmp/stub:$PATH" "$_pp_self_shell" -c '
+    . "$1"
+    v="MiXeD Case"
+    str_upper v
+    printf "%s" "$v"
+  ' _ "$_pp_self_lib" 2>/dev/null
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -437,6 +470,7 @@ for _pp_name in \
   validate_enum_ok validate_enum_bad \
   status_is_machine_human status_is_machine_machine status_extra_machine \
   ver_eq_same ver_eq_diff ver_gt_greater ver_gt_smaller ver_lt_less ver_lt_greater \
-  log_debug_off log_debug_on; do
+  log_debug_off log_debug_on \
+  str_lower_classless_tr str_upper_classless_tr; do
   _pp_run "$_pp_name"
 done

@@ -19,6 +19,18 @@ v="MiXeD"
 str_upper v
 assert_eq "MIXED" "$v" "str_upper"
 
+# ---- tr 不认 POSIX 字符类时（某些 busybox 构建）仍要转得动 ----
+# 为什么要有这条：某些 busybox 构建的 tr 不认 POSIX 字符类 ⇒
+# tr '[:upper:]' '[:lower:]' 把方括号当成 8 个字面字符 ⇒ 字母原样不动
+# ⇒ 「转了但没转」的静默失效（设备侧更隐蔽：busybox ash 以 standalone 模式
+# 跑时用的是 busybox 自带的 tr，不走 PATH ⇒ 普通 runner 上永远看不到）。
+_d="$(tmpdir)"
+sh "$TEST_ROOT/tests/lib/classless_tr.sh" "$_d/stub"
+_out="$(PATH="$_d/stub:$PATH" bash -c '. "$1/lib/bootstrap.sh"; v="MiXeD Case"; str_lower v; printf "%s" "$v"' _ "$TEST_ROOT" 2>/dev/null)"
+assert_eq "mixed case" "$_out" "str_lower must work when tr does not support POSIX character classes"
+_out="$(PATH="$_d/stub:$PATH" bash -c '. "$1/lib/bootstrap.sh"; v="MiXeD Case"; str_upper v; printf "%s" "$v"' _ "$TEST_ROOT" 2>/dev/null)"
+assert_eq "MIXED CASE" "$_out" "str_upper must work when tr does not support POSIX character classes"
+
 assert_true str_contains "abcdef" "cd"
 assert_false str_contains "abcdef" "zz"
 assert_false str_contains "abcdef" ""

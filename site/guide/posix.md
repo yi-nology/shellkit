@@ -50,7 +50,9 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 | 失败 | `fail`、`die` |
 | 清理 | `trap_push`、`trap_install` |
 | 重试 | `retry` |
-| 文件 | `fs_ensure_dir`、`fs_ensure_file` |
+| 文件 | `fs_ensure_dir`、`fs_ensure_file`、`fs_atomic_write`、`fs_atomic_copy`、`fs_ensure_line`、`fs_ensure_block`、`fs_ensure_symlink`、`fs_tmpdir` |
+| 字符串 | `str_trim`、`str_lower`、`str_upper`、`str_repeat`、`str_contains`、`str_starts_with`、`str_ends_with` |
+| 校验 | `validate_not_empty`、`validate_single_line`、`validate_key`、`validate_port`、`validate_ip`、`validate_abs_path`、`validate_url`、`validate_enum` |
 | 下载与校验 | `net_download`、`net_sha256`、`net_verify` |
 | 配置 | `conf_init`、`conf_get_any` |
 | 版本 | `ver_cmp`、`ver_gt`、`ver_lt`、`ver_eq` |
@@ -64,6 +66,46 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 **有**的那几行，第三列同样有话：写清这一条在设备侧**长什么样**
 （例如 `proc_*` 那一行写明「没有作业控制 ⇒ 靠 `setsid` 拿进程组，
 拿不到时只停主进程」）。一根 `-` 等于没写。
+
+## 设备侧的文件、字符串与校验（v1.10.0 起）
+
+主库 184 个公开函数里，**60 个**在 POSIX 子集里同名可用。设备侧脚本现在能做的
+三件大事：
+
+**幂等地改配置文件**（不用自己写「读—改—写」）：
+
+```sh
+# 追加一行（已存在就不动）
+fs_ensure_line /etc/app/app.conf "log_level=info"
+
+# 整块替换（标记之间的内容整体换掉，没有就追加）
+fs_ensure_block /etc/app/app.conf "# managed" "# end" "log_level=debug"
+
+# 原子写：临时文件 + rename，断电也不会留下半截文件
+fs_atomic_write /etc/app/app.conf "$(cat /etc/app/app.conf)"
+```
+
+**字符串处理**（POSIX 没有 `printf -v`，子集用 `eval` 写回变量）：
+
+```sh
+str_lower NAME            # 原地转小写
+str_trim NAME             # 原地去首尾空白
+str_contains "$line" "="  # 返回码：含这个子串吗
+```
+
+**输入校验**（失败返回 1，原因写进 `SK_VALIDATE_ERR`）：
+
+```sh
+if ! validate_port "$PORT"; then
+  log_error "$SK_VALIDATE_ERR"
+  exit 2
+fi
+```
+
+> ⚠️ 两处**声明过的差异**：`fs_atomic_write` / `fs_atomic_copy` 没有主库的
+> `SHELLKIT_DRY_RUN` 干跑层；`net_download` 的语义与主库**不一致**（主库有缓存复用、
+> `.part` 临时文件、镜像回退与 `downloading:` 日志）⇒ 它的判据在设备侧绝对期望里，
+> 不进同名对拍。清单的第三列写着这些差异。
 
 ## 设备侧的进程层（proc_*）
 
