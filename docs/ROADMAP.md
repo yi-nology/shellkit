@@ -1,7 +1,7 @@
 # ShellKit 路线图：三层架构与版本验收状态
 
-状态：2026-12-12 更新（当前已发布 **v1.12.0**：设备侧深度对齐第三批 —— 发行版探测 + 备份/临时目录 + `validate_version`；
-主库 184 个公开函数里 **79 个**在设备侧（busybox ash / dash）同名可用）。
+状态：2026-12-12 更新（当前已发布 **v1.13.0**：设备侧深度对齐第四批 —— 锁组对齐 + 清理栈管理 + 前置条件；
+主库 184 个公开函数里 **85 个**在设备侧（busybox ash / dash）同名可用）。
 本文是**方向**，不是承诺 ——
 每个版本的退出条件写清楚，条件不满足就不进下一个版本（见「迭代节奏」）。
 
@@ -514,6 +514,26 @@ push 失败（容器无 GitHub 凭据）⇒ 提交与 tag 留在本地、由本�
 | **stable 扩充**：28 个三条件候选全升（50 → 78 stable） | 既有三道门禁：`api-baseline-check` / `api-freeze-check` / `compatibility-check`；MIGRATING 有 1.7.0 → 1.8.0 承诺扩张段 |
 
 设计文档：`docs/superpowers/specs/2026-11-22-v1.8.0-contract-depth-design.md`。
+
+### v1.13.0 —— 设备侧深度对齐第四批（已发布 2026-12-12）
+
+| 交付 | 判据 |
+| --- | --- |
+| **锁组对齐 + `lock_held`**：修路径穿越校验、占用退 3、文案与空 pid 拒删、静默退出清理 | 同名对拍 +9 个用例；设备侧绝对期望（ash 上跑，容器内用后台 sleep 造「别人持锁」现场） |
+| **清理栈管理 3 个**：`trap_pop` / `trap_list` / `trap_cleanup`（栈顶=最近登记，支持空命令，退出处理器复用 `trap_cleanup`） | 同名对拍 +7 个用例；设备侧绝对期望 |
+| **前置条件 2 个**：`require_root` / `require_file` | 同名对拍 +5 个用例（函数注入 `id` 判 root/非 root）；设备侧绝对期望 |
+| **能力清单 79 → 85**；变异自证 **8 → 11 处且全部去假阳性** | `_mutate` 加三道自检：awk rc=0、`sh -n` 合法、diff ≤ 20 行 |
+
+**对拍抓出的既有问题**：
+
+- `lock_release` 原来不校验锁名（`../evil` 可拼出锁目录之外的路径）⇒ 补与主库 `_sk_lock_name_ok` 同一口径的校验。
+- `lock_acquire` 被活着的实例占用时 POSIX 退 1，主库退 3（`SK_PRECOND`）；`test_posix.sh` 还把 1 钉成了期望 ⇒ 改为 3。
+- `_sk_posix_trap_forget` 的 `sed -n '2,\$p'` 在 macOS BSD sed 上报 `unterminated regular expression` ⇒ 改为 `'2,$p'`。
+- **变异自证假阳性**：awk `pattern { action }` 不默认打印行 ⇒ 原 M1/M3/M4/M5/M7 生成的是空文件；修正后补上了
+  `01.1.1.1` 两位前导零与 `conf_set_after_load` 漏调 `conf_init` 两个真实判据缺口。
+
+**下一批候选**：剩余 99 个主库公开函数（清单 101 个 `no` 条目）里，评估 `archive_list` / `archive_extract`
+（离线包解包，主库 791 行，需单独一版做路径穿越与合并对拍）与 `run`（命令执行与脱敏）。
 
 ### v1.12.0 —— 设备侧深度对齐第三批（已发布 2026-12-12）
 
