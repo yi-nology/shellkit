@@ -15,19 +15,19 @@ if [ -z "$dir" ]; then
   exit 2
 fi
 mkdir -p "$dir"
-cat >"$dir/tr" <<'STUB'
+# 替身自己也要能用 tr 的其它形态（如 -c 取补集）⇒ 兜底交给**真实的 tr**
+# （路径在生成时钉死，避免替身自己调自己 ⇒ 无限递归）。
+_real_tr="$(command -v tr)"
+cat >"$dir/tr" <<STUB
 #!/bin/sh
 # 一个「不认 POSIX 字符类」的 tr：SET1/SET2 按**字面**逐字符映射。
 # '[:upper:]' → '[:lower:]' 的字面映射是 u→l、p→o、e→w、r→e（其余原样）。
-case "$1:$2" in
+case "\$1:\$2" in
   '[:upper:]:[:lower:]') exec sed -e 'y/up/lo/' -e 'y/er/we/' ;;
   '[:lower:]:[:upper:]') exec sed -e 'y/lo/up/' -e 'y/we/er/' ;;
   'A-Z:a-z') exec sed 'y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/' ;;
   'a-z:A-Z') exec sed 'y/abcdefghijklmnopqrstuvwxyz/ABCDEFGHIJKLMNOPQRSTUVWXYZ/' ;;
-  *)
-    printf 'classless tr: unsupported: %s %s\n' "$1" "$2" >&2
-    exit 1
-    ;;
+  *) exec "$_real_tr" "\$@" ;;
 esac
 STUB
 chmod +x "$dir/tr"

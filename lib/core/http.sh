@@ -297,7 +297,7 @@ _sk_http_parse() {
   for __val in ${__hdrs[@]+"${__hdrs[@]}"}; do
     _SK_HTTP_CURL_ARGS[${#_SK_HTTP_CURL_ARGS[@]}]="-H"
     _SK_HTTP_CURL_ARGS[${#_SK_HTTP_CURL_ARGS[@]}]="$__val"
-    __lower=$(printf '%s' "$__val" | tr '[:upper:]' '[:lower:]')
+    __lower=$(_sk_str_lower "$__val")
     case "$__lower" in
       content-type:*) __has_ct=1 ;;
     esac

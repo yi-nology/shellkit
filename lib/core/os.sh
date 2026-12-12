@@ -208,8 +208,11 @@ os_sha256() {
 # ---------------------------------------------------------------------------
 
 # _sk_os_lower TEXT —— 转小写（bash 3.2 没有 ${v^^}）
+#
+# 走 str 模块的助手：那个助手会先探一次 tr 认不认 POSIX 字符类
+# （某些 busybox 构建不认 ⇒ 「转了但没转」的静默失效），不认时退回显式范围。
 _sk_os_lower() {
-  printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'
+  _sk_str_lower "${1:-}"
 }
 
 # os_release_field KEY [FILE] —— 读 os-release 风格文件的字段值

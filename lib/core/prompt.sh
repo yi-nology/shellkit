@@ -86,9 +86,9 @@ _sk_ask_yn_raw() {
   while [ "$__tries" -lt 3 ]; do
     __tries=$((__tries + 1))
     _sk_ask_raw __ans "$__msg" "$__default" "$__timeout" || return $?
-    __ans=$(printf '%s' "$__ans" | tr '[:upper:]' '[:lower:]')
+    __ans=$(_sk_str_lower "$__ans")
     if [ -z "$__ans" ]; then
-      __ans=$(printf '%s' "$__default" | tr '[:upper:]' '[:lower:]')
+      __ans=$(_sk_str_lower "$__default")
     fi
     case "$__ans" in
       y | yes)

@@ -94,7 +94,12 @@ _sk_i18n_fn_suffix() {
     printf '%s' "$__d"
     return 0
   fi
-  printf '%s' "$__d" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_' '_'
+  # 显式 ASCII 范围而不是字符类：这一段的结果随后会被 tr -c 收敛成
+  # [a-z0-9_]（非 ASCII 一律换成 _）⇒ 用范围与用字符类的结果**逐字相同**；
+  # 而有些 busybox 构建的 tr 不认字符类（会把 [:upper:] 当 8 个字面字符映射
+  # ⇒ 域名里的 e/p/u/r 被改坏 ⇒ 译文表查不到）。这是 i18n 的第一个模块，
+  # 用不了 str 模块的助手（加载顺序在它后面）⇒ 这里显式写范围。
+  printf '%s' "$__d" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_' '_'
 }
 
 # _sk_i18n_table_fn DOMAIN —— 兜底表的查表函数名
