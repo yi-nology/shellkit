@@ -1,5 +1,11 @@
 #!/bin/sh
 #
+# shellcheck disable=SC2034
+#
+# SC2034（变量在本文件里只写不读）在这里是**合法**的：SK_ERRMSG 与
+# SK_VALIDATE_ERR 是**公开变量** —— 调用方在退出前读它们（与主库同名同义）。
+# 这个 disable 放在文件开头 ⇒ 对整个文件生效；放在中间只对下一条命令生效。
+#
 # shellkit 的 POSIX 子集：设备侧（busybox ash / dash / POSIX sh）能用的一小撮。
 #
 # 为什么单独一份：主库的基线是 Bash 3.2+，内部用了数组等 bash 专有语法
@@ -28,6 +34,12 @@
 
 # 最近一次 log_error 的内容，供调用方在退出前读取（与主库同名同义）
 SK_ERRMSG=""
+
+# ---- 校验层 ----
+
+# 调用方读取最近一次校验失败原因（与主库同名同义）
+# shellcheck disable=SC2034
+SK_VALIDATE_ERR=""
 
 # ---- 日志（stdout 只给数据，日志一律 stderr）----
 
@@ -808,6 +820,171 @@ str_repeat() {
     _sp_sr_i=$((_sp_sr_i + 1))
   done
   _sp_set_var "$_sp_sr_n" "$_sp_sr_out"
+}
+
+# ---- 校验（失败返回 1，原因写进 SK_VALIDATE_ERR；与主库同名同义）----
+
+# validate_not_empty VALUE —— 非空校验
+validate_not_empty() {
+  if [ -n "${1:-}" ]; then
+    return 0
+  fi
+  SK_VALIDATE_ERR="value must not be empty"
+  return 1
+}
+
+# validate_single_line VALUE —— 单行文本；值里不许带换行或回车
+#
+# 为什么用 tr 而不是字面字节常量：POSIX sh 没有 $'\r' 展开，判「值里带 CR」
+# 只能靠字面字节 —— 而**字面 CR 字节在编辑链路里会被悄悄弄丢**（工具链重写
+# 这一行时它就没了）⇒ 判据一旦依赖它，就变成「谁碰过这行谁负责补回来」。
+# 改成 tr 去掉 LF/CR 再比对：实现稳，门禁也能改成**能力判据**（见
+# tools/check_posix.sh 的 validate_single_line 自检）而不是字节计数。
+validate_single_line() {
+  _sp_vsl_v=${1:-}
+  _sp_vsl_clean=$(printf '%s' "$_sp_vsl_v" | tr -d '\n\r')
+  if [ "$_sp_vsl_clean" != "$_sp_vsl_v" ]; then
+    SK_VALIDATE_ERR="value must be a single line"
+    return 1
+  fi
+  return 0
+}
+
+# validate_key VALUE —— 合法配置键名
+validate_key() {
+  case "${1:-}" in
+    [A-Za-z_]*) ;;
+    *)
+      SK_VALIDATE_ERR="invalid configuration key: ${1:-}"
+      return 1
+      ;;
+  esac
+  case "${1:-}" in
+    *[!A-Za-z0-9_]*)
+      SK_VALIDATE_ERR="invalid configuration key: ${1:-}"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# validate_port VALUE —— 1-65535 的端口号
+validate_port() {
+  _sp_vp_v=${1:-}
+  case "$_sp_vp_v" in
+    '' | *[!0-9]*)
+      SK_VALIDATE_ERR="port must be a number: $_sp_vp_v"
+      return 1
+      ;;
+  esac
+  if [ "$_sp_vp_v" -ge 1 ] && [ "$_sp_vp_v" -le 65535 ]; then
+    return 0
+  fi
+  SK_VALIDATE_ERR="port out of range: $_sp_vp_v"
+  return 1
+}
+
+# validate_ip VALUE —— 四段十进制，每段 0-255，且不接受前导零
+#
+# 用 POSIX case 的模式交替（主库用 ERE 正则）：两边的**范围语义一样**
+# （都受 locale 的 collation 影响）⇒ 不会出现「主库接受、设备侧拒绝」的漂移。
+# ⚠️ 已知共性缺陷（两侧都有，不是本版引入）：UTF-8 排序规则下 [0-9] 可能匹配
+# 非 ASCII 数字。修它要动主库的 stable 函数 validate_ip ⇒ 另提一版。
+validate_ip() {
+  _sp_vi_v=${1:-}
+  # 主库用一条 ERE 表达「四段十进制、每段 0-255、不接受前导零」。
+  # POSIX 的 case 里 "|" 是**语法层**的分隔符，不是模式元字符 ⇒ 展开出来的
+  # 交替不成立（实测 dash 直接不匹配）⇒ 改成**逐段判定**，每段用六个
+  # 模式穷举：0 / 一位 / 两位 / 1xx / 2[0-4]x / 25[0-5]。
+  # 与主库 ERE 的集合等价；范围类的 locale 敏感点两侧一致（同义优先于修正）。
+  case "$_sp_vi_v" in
+    .* | *.)
+      SK_VALIDATE_ERR="invalid IPv4 address: $_sp_vi_v"
+      return 1
+      ;;
+  esac
+  _sp_vi_rest=$_sp_vi_v
+  _sp_vi_n=0
+  while [ -n "$_sp_vi_rest" ]; do
+    _sp_vi_n=$((_sp_vi_n + 1))
+    if [ "$_sp_vi_n" -gt 4 ]; then
+      SK_VALIDATE_ERR="invalid IPv4 address: $_sp_vi_v"
+      return 1
+    fi
+    case "$_sp_vi_rest" in
+      *.*)
+        _sp_vi_seg=${_sp_vi_rest%%.*}
+        _sp_vi_rest=${_sp_vi_rest#*.}
+        ;;
+      *)
+        _sp_vi_seg=$_sp_vi_rest
+        _sp_vi_rest=""
+        ;;
+    esac
+    if [ -z "$_sp_vi_seg" ]; then
+      SK_VALIDATE_ERR="invalid IPv4 address: $_sp_vi_v"
+      return 1
+    fi
+    case "$_sp_vi_seg" in
+      0 | [1-9] | [1-9][0-9] | 1[0-9][0-9] | 2[0-4][0-9] | 25[0-5]) ;;
+      *)
+        SK_VALIDATE_ERR="invalid IPv4 address: $_sp_vi_v"
+        return 1
+        ;;
+    esac
+  done
+  if [ "$_sp_vi_n" -ne 4 ]; then
+    SK_VALIDATE_ERR="invalid IPv4 address: $_sp_vi_v"
+    return 1
+  fi
+  return 0
+}
+
+# validate_abs_path VALUE —— 绝对路径
+validate_abs_path() {
+  case "${1:-}" in
+    /*) return 0 ;;
+  esac
+  SK_VALIDATE_ERR="path must be absolute: ${1:-}"
+  return 1
+}
+
+# validate_url VALUE —— http/https URL
+#
+# 与主库同一口径：协议前缀 + 后面至少一个非空白字符（主库用一条 ERE 表达，
+# 这里拆成两步，判定结果等价）。
+validate_url() {
+  _sp_vu_v=${1:-}
+  case "$_sp_vu_v" in
+    http://* | https://*) ;;
+    *)
+      SK_VALIDATE_ERR="invalid URL: $_sp_vu_v"
+      return 1
+      ;;
+  esac
+  _sp_vu_rest=${_sp_vu_v#*://}
+  if [ -z "$_sp_vu_rest" ]; then
+    SK_VALIDATE_ERR="invalid URL: $_sp_vu_v"
+    return 1
+  fi
+  case "$_sp_vu_rest" in
+    *[[:space:]]*)
+      SK_VALIDATE_ERR="invalid URL: $_sp_vu_v"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# validate_enum VALUE "a|b|c" —— 取值必须在给定集合内
+validate_enum() {
+  _sp_ve_v=${1:-}
+  _sp_ve_choices=${2:-}
+  case "|$_sp_ve_choices|" in
+    *"|$_sp_ve_v|"*) return 0 ;;
+  esac
+  SK_VALIDATE_ERR="value not in allowed set: $_sp_ve_v ($_sp_ve_choices)"
+  return 1
 }
 
 # ---- 下载与校验 ----

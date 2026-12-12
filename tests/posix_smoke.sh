@@ -688,6 +688,83 @@ if str_repeat SDV x 'ab' 2>/dev/null; then
   smoke_fail "str_repeat must reject a non-numeric count"
 fi
 
+# ---------------------------------------------------------------------------
+# validate 组：失败返回 1，原因写进 SK_VALIDATE_ERR（设备侧脚本靠它提示人）
+# ---------------------------------------------------------------------------
+if validate_not_empty "x"; then
+  :
+else
+  smoke_fail "validate_not_empty must accept a non-empty value"
+fi
+if validate_not_empty ""; then
+  smoke_fail "validate_not_empty must reject an empty value"
+fi
+if [ "$SK_VALIDATE_ERR" != "value must not be empty" ]; then
+  smoke_fail "validate_not_empty must write the reason into SK_VALIDATE_ERR"
+fi
+VCR=$(printf 'a\rb')
+if validate_single_line "$VCR"; then
+  smoke_fail "validate_single_line must reject a value carrying CR"
+fi
+if validate_single_line "plain value"; then
+  :
+else
+  smoke_fail "validate_single_line must accept a plain value"
+fi
+if validate_ip "192.168.1.1"; then
+  :
+else
+  smoke_fail "validate_ip must accept a dotted quad"
+fi
+if validate_ip "255.255.255.255"; then
+  :
+else
+  smoke_fail "validate_ip must accept the upper bound"
+fi
+if validate_ip "010.1.1.1"; then
+  smoke_fail "validate_ip must reject a leading zero"
+fi
+if validate_ip "256.1.1.1"; then
+  smoke_fail "validate_ip must reject an out-of-range octet"
+fi
+if validate_port 65535; then
+  :
+else
+  smoke_fail "validate_port must accept the upper bound"
+fi
+if validate_port 0; then
+  smoke_fail "validate_port must reject 0"
+fi
+if validate_key "my_key_1"; then
+  :
+else
+  smoke_fail "validate_key must accept a valid key"
+fi
+if validate_key "1bad"; then
+  smoke_fail "validate_key must reject an invalid key"
+fi
+if validate_abs_path "/etc/thing"; then
+  :
+else
+  smoke_fail "validate_abs_path must accept an absolute path"
+fi
+if validate_url "https://example.com/path"; then
+  :
+else
+  smoke_fail "validate_url must accept an https URL"
+fi
+if validate_url "https://"; then
+  smoke_fail "validate_url must reject a URL without a host"
+fi
+if validate_enum "b" "a|b|c"; then
+  :
+else
+  smoke_fail "validate_enum must accept a listed value"
+fi
+if validate_enum "z" "a|b|c"; then
+  smoke_fail "validate_enum must reject an unlisted value"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

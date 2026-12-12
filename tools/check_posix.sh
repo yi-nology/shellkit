@@ -180,6 +180,10 @@ _reason_for() {
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
       return 0
       ;;
+    validate_version)
+      printf '%s' "主库用 ERE 正则表达版本号形状；POSIX 没有正则，手写状态机的等价性没法保证 ⇒ 本版明确不提供（下一批单独做）"
+      return 0
+      ;;
     fs_backup)
       printf '%s' "备份要按时间戳保留最新 N 份（主库用数组 + sort 排名字）⇒ 下一批单独做"
       return 0
@@ -271,7 +275,7 @@ _reason_for() {
       printf '%s' "POSIX 子集提供 str_trim / str_lower / str_upper / str_repeat / str_contains / str_starts_with / str_ends_with"
       ;;
     validate.sh)
-      printf '%s' "输入校验在 POSIX 子集里用 case 就够"
+      printf '%s' "POSIX 子集提供 validate_not_empty / validate_single_line / validate_key / validate_port / validate_ip / validate_abs_path / validate_url / validate_enum"
       ;;
     trap.sh)
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
@@ -382,6 +386,12 @@ _yes_note_for() {
       ;;
     str_contains | str_starts_with | str_ends_with)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（用返回码不用布尔值；空 needle/前缀/后缀恒返回 1）"
+      ;;
+    validate_not_empty | validate_single_line | validate_key | validate_port | validate_abs_path | validate_url | validate_enum)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）"
+      ;;
+    validate_ip)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（四段十进制、每段 0-255、不接受前导零）。差别：主库用一条 ERE 正则，POSIX 无正则 ⇒ 改成逐段判定（每段六个模式穷举），集合等价；⚠️ 范围类的 locale 敏感点两侧一致（UTF-8 排序规则下 [0-9] 可能匹配非 ASCII 数字 —— 这是**两侧共有**的缺陷，修它要动主库的 stable 函数，另提一版）"
       ;;
     fs_atomic_write)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（同目录临时文件 + rename；默认权限 600；失败清掉临时文件退 1）。差别：主库有 SHELLKIT_DRY_RUN 干跑这一层，POSIX 子集没有"
@@ -624,6 +634,30 @@ fi
 __selftest_ok="$(_scan_bashisms "$WORK/self_ok.sh")"
 if [ -n "$__selftest_ok" ]; then
   _fail "the bashism scanner flags words inside string literals (scanner self-test): $__selftest_ok"
+fi
+
+# ---------------------------------------------------------------------------
+# 4b) validate_single_line 的**能力**自检
+#
+# 这里查的是**能力**（带 LF / 带 CR 的值必须被拒），不是**实现**
+# （不查「文件里有没有那个 CR 字节」）。
+#
+# 为什么改成能力判据：早先的实现是把 CR 写成源码里的字面字节，而那个字节
+# 在编辑链路里会被悄悄弄丢（工具链重写这一行时它就没了）⇒ 判据会退化成
+# 「谁碰过这行谁负责补回来」。能力判据不关心实现怎么写，只关心设备侧脚本
+# 依赖的那条行为还在不在。
+# ---------------------------------------------------------------------------
+if ! (
+  # shellcheck disable=SC1090
+  . "$POSIX_LIB" >/dev/null 2>&1 || exit 1
+  _sk_v_lf=$(printf 'a\nb')
+  _sk_v_cr=$(printf 'a\rb')
+  validate_single_line "$_sk_v_lf" && exit 1
+  validate_single_line "$_sk_v_cr" && exit 1
+  validate_single_line "plain value" || exit 1
+  exit 0
+); then
+  _fail "validate_single_line must reject values containing LF or CR and accept plain ones"
 fi
 
 # ---------------------------------------------------------------------------

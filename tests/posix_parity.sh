@@ -282,6 +282,94 @@ _pp_case_str_repeat_zero() {
 }
 _pp_case_str_repeat_badcount() { str_repeat _pp_v x 'ab'; }
 
+# ---- validate：失败原因写进 SK_VALIDATE_ERR（与主库同名同义）----
+_pp_case_validate_not_empty_ok() {
+  validate_not_empty "x"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_not_empty_empty() {
+  validate_not_empty ""
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_single_line_ok() {
+  validate_single_line "plain value"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_single_line_newline() {
+  _pp_v=$(printf 'a\nb')
+  validate_single_line "$_pp_v"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_single_line_cr() {
+  _pp_v=$(printf 'a\rb')
+  validate_single_line "$_pp_v"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_key_ok() {
+  validate_key "my_key_1"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_key_bad() {
+  validate_key "1bad-key"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_port_ok() {
+  validate_port 8080
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_port_zero() {
+  validate_port 0
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_port_nonnum() {
+  validate_port "80a"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_ip_ok() {
+  validate_ip "192.168.1.1"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_ip_max() {
+  validate_ip "255.255.255.255"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_ip_bad() {
+  validate_ip "256.1.1.1"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_ip_leading_zero() {
+  validate_ip "010.1.1.1"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_abs_path_ok() {
+  validate_abs_path "/etc/thing"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_abs_path_relative() {
+  validate_abs_path "etc/thing"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_url_ok() {
+  validate_url "https://example.com/path"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_url_bad() {
+  validate_url "ftp://example.com"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_url_no_host() {
+  validate_url "https://"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_enum_ok() {
+  validate_enum "b" "a|b|c"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+_pp_case_validate_enum_bad() {
+  validate_enum "z" "a|b|c"
+  printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -307,6 +395,14 @@ for _pp_name in \
   str_contains_true str_contains_false str_contains_empty \
   str_starts_with_true str_starts_with_false str_starts_with_empty \
   str_ends_with_true str_ends_with_false str_ends_with_empty \
-  str_repeat_ok str_repeat_zero str_repeat_badcount; do
+  str_repeat_ok str_repeat_zero str_repeat_badcount \
+  validate_not_empty_ok validate_not_empty_empty \
+  validate_single_line_ok validate_single_line_newline validate_single_line_cr \
+  validate_key_ok validate_key_bad \
+  validate_port_ok validate_port_zero validate_port_nonnum \
+  validate_ip_ok validate_ip_max validate_ip_bad validate_ip_leading_zero \
+  validate_abs_path_ok validate_abs_path_relative \
+  validate_url_ok validate_url_bad validate_url_no_host \
+  validate_enum_ok validate_enum_bad; do
   _pp_run "$_pp_name"
 done

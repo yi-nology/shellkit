@@ -115,6 +115,27 @@ str_ends_with_empty	1
 str_repeat_ok	0
 str_repeat_zero	0
 str_repeat_badcount	2
+validate_not_empty_ok	0
+validate_not_empty_empty	0
+validate_single_line_ok	0
+validate_single_line_newline	0
+validate_single_line_cr	0
+validate_key_ok	0
+validate_key_bad	0
+validate_port_ok	0
+validate_port_zero	0
+validate_port_nonnum	0
+validate_ip_ok	0
+validate_ip_max	0
+validate_ip_bad	0
+validate_ip_leading_zero	0
+validate_abs_path_ok	0
+validate_abs_path_relative	0
+validate_url_ok	0
+validate_url_bad	0
+validate_url_no_host	0
+validate_enum_ok	0
+validate_enum_bad	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

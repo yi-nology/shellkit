@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 50 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 58 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -179,15 +179,15 @@ trap_install	yes	POSIX 子集提供同名版本：与主库同一口径（trap_p
 trap_list	no	POSIX 子集只做「退出时执行」，没有清理栈管理接口
 trap_pop	no	POSIX 子集只做「退出时执行」，没有清理栈管理接口
 trap_push	yes	POSIX 子集提供同名版本：与主库同一口径（trap_push 登记**整条命令含参数**、缺参数报错退 2；trap_install 不链调用方的 EXIT handler）；**清理栈不按层隔离**（POSIX sh 没有可靠的子 shell 判定 ⇒ 父进程登记的清理条目在子 shell 退出时仍会被执行）
-validate_abs_path	no	输入校验在 POSIX 子集里用 case 就够
-validate_enum	no	输入校验在 POSIX 子集里用 case 就够
-validate_ip	no	输入校验在 POSIX 子集里用 case 就够
-validate_key	no	输入校验在 POSIX 子集里用 case 就够
-validate_not_empty	no	输入校验在 POSIX 子集里用 case 就够
-validate_port	no	输入校验在 POSIX 子集里用 case 就够
-validate_single_line	no	输入校验在 POSIX 子集里用 case 就够
-validate_url	no	输入校验在 POSIX 子集里用 case 就够
-validate_version	no	输入校验在 POSIX 子集里用 case 就够
+validate_abs_path	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_enum	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_ip	yes	POSIX 子集提供同名版本：与主库同一口径（四段十进制、每段 0-255、不接受前导零）。差别：主库用一条 ERE 正则，POSIX 无正则 ⇒ 改成逐段判定（每段六个模式穷举），集合等价；⚠️ 范围类的 locale 敏感点两侧一致（UTF-8 排序规则下 [0-9] 可能匹配非 ASCII 数字 —— 这是**两侧共有**的缺陷，修它要动主库的 stable 函数，另提一版）
+validate_key	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_not_empty	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_port	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_single_line	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_url	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
+validate_version	no	主库用 ERE 正则表达版本号形状；POSIX 没有正则，手写状态机的等价性没法保证 ⇒ 本版明确不提供（下一批单独做）
 vendor_dir	no	库副本落点是工程期的事，设备侧不 vendor 库
 vendor_dir_detect	no	库副本落点是工程期的事，设备侧不 vendor 库
 vendor_dir_rel	no	库副本落点是工程期的事，设备侧不 vendor 库
