@@ -179,7 +179,6 @@ lib/core/config.sh:conf_set:15
 lib/core/config.sh:conf_set:16
 lib/core/config.sh:conf_set:17
 lib/core/config.sh:conf_set:18
-lib/core/config.sh:conf_set:19
 lib/core/config.sh:conf_set:6
 lib/core/config.sh:conf_set:7
 lib/core/config.sh:conf_source:1
@@ -194,8 +193,6 @@ lib/core/config.sh:conf_unset:5
 lib/core/config.sh:conf_unset:8
 lib/core/config.sh:conf_unset:9
 lib/core/error.sh:require_bash:2
-lib/core/error.sh:require_file:2
-lib/core/error.sh:require_root:1
 lib/core/fs.sh:_sk_fs_in_dir:3
 lib/core/fs.sh:_sk_fs_mode:1
 lib/core/fs.sh:_sk_fs_mode:3
@@ -339,7 +336,6 @@ lib/core/lock.sh:_sk_lock_pid_alive:1
 lib/core/lock.sh:_sk_lock_try:2
 lib/core/lock.sh:_sk_lock_try:3
 lib/core/lock.sh:lock_acquire:2
-lib/core/lock.sh:lock_held:1
 lib/core/lock.sh:lock_release:2
 lib/core/log.sh:_sk_color_on:1
 lib/core/log.sh:_sk_err_abs_path:1
