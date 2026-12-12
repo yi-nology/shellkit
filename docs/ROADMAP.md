@@ -1,10 +1,8 @@
 # ShellKit 路线图：三层架构与版本验收状态
 
-状态：2026-12-12 更新（当前已发布 **v1.10.0**：设备侧深度对齐 —— POSIX 子集扩面第一批，
-主库 184 个公开函数里 **60 个**在设备侧（busybox ash / dash）同名可用）——
-（历史：2026-11-21 更新（当前已发布 **v1.4.1**：POSIX 子集与 bash core 的语义分叉 ——
-同一套 API 写成两份实现，**差集就是缺陷清单**：本轮对拍挖出并修掉四条真分叉，
-外加一个只有真解释器才暴露的静默失效；17 项资产与系统包全部验签通过）。
+状态：2026-12-12 更新（当前已发布 **v1.11.0**：设备侧深度对齐第二批 —— 配置层全量 + 下载层对齐 + 主库 `tr` 收口；
+主库 184 个公开函数里 **70 个**在设备侧（busybox ash / dash）同名可用）。
+本文是**方向**，不是承诺 —— 每个版本的退出条件写清楚，条件不满足就不进下一个版本（见「迭代节奏」）。
 本文是**方向**，不是承诺 ——
 每个版本的退出条件写清楚，条件不满足就不进下一个版本（见「迭代节奏」）。
 
@@ -517,6 +515,35 @@ push 失败（容器无 GitHub 凭据）⇒ 提交与 tag 留在本地、由本�
 | **stable 扩充**：28 个三条件候选全升（50 → 78 stable） | 既有三道门禁：`api-baseline-check` / `api-freeze-check` / `compatibility-check`；MIGRATING 有 1.7.0 → 1.8.0 承诺扩张段 |
 
 设计文档：`docs/superpowers/specs/2026-11-22-v1.8.0-contract-depth-design.md`。
+
+### v1.11.0 —— 设备侧深度对齐第二批（已发布 2026-12-12）
+
+延续「主库有的公开函数，设备侧也要有同名同义的那一份」：本版把 `conf` 模块**完整**搬进 POSIX 子集，
+并把 v1.10.0 记下的 `net_download` 语义分叉收口。
+
+| 交付 | 判据 |
+| --- | --- |
+| **配置层全量 10 个**：`conf_file` / `conf_format` / `conf_get` / `conf_has` / `conf_load_dotenv` / `conf_source` / `conf_set` / `conf_unset` / `conf_disable` / `conf_keys`，且 `conf_init` 支持 `auto` / `env` / `dotenv` | 同名对拍 +30 个用例（配置层多键删除、no-op 写、export/引号/尾空白写回）；设备侧绝对期望（ash 上跑） |
+| **动态配置层**：POSIX 没有数组 ⇒ 用 `SK_CONF_KEY_<i>` / `SK_CONF_VAL_<i>` 与 `SK_CONF_N` 存键值；`conf_get_any` 读 shell 变量本身（与主库一致，不要求已 export） | 覆盖棘轮（70 个 `yes` 全有判据）；`_sk_posix_valid_name` 拒绝数字开头（防 `${1ABC-}` 报 bad substitution） |
+| **`net_download` 对齐**：缓存命中复用、`.part.<pid>` 临时文件、镜像回退、`downloading:` 日志、四个退出码分开 | 同名对拍 +5 个用例；`tests/test_net.sh` 补「缺下载工具退 3」 |
+| **主库 `tr` 收口**：`os` / `http` / `prompt` 走 `_sk_str_lower`，`i18n` 域名后缀用显式 ASCII 范围 | `tests/test_tr_fallback.sh`：不认字符类的 `tr` 替身 + 结构判据 + 变异自证 |
+| **能力清单 60 → 70** | `bash tools/check_posix.sh --write` 重生成；分支覆盖基线在 `ubuntu-latest` 重生成（白名单 1242 → 1231） |
+
+**变异自证扩到 6 处**：新增「配置层删除平移起点」与「`conf_set` 后同步配置层」，改坏后对拍必红。
+
+**对拍抓出的两处主库真 bug**：
+
+1. `_sk_conf_layer_del` 平移起点写成 `0` 而不是命中下标 `__i` —— `conf_load_dotenv` 载入多个键后，
+   `conf_unset` / `conf_disable` 删中间键会**弄丢首元素、留下被删的键**。修为从 `__i` 开始平移。
+2. `net_download` 用 `if ! _sk_download_raw ...` 拿不到子命令退出码 ⇒ `@exitcode 3`（没有 curl 或 wget）
+   **不可达**。现在缺工具退 3，下载失败退 4。
+
+**CI 抓到的判据缺陷**：`net_download_no_tools` 原来靠清空 PATH 造「没有下载工具」的现场 ——
+但 **busybox ash 以 standalone 模式跑时 `wget` 是内置 applet**，PATH 为空照样找到 `wget`！
+改成在子 shell 里用 POSIX 函数拦截 `command -v curl/wget`（dash / busybox ash / bash 实测一致）。
+本机也用 `busybox:latest` 容器实测了 151 个对拍用例与设备侧绝对期望。
+
+**下一批（已立项）**：`os_release_field` / `os_distro_*` 发行版探测进子集 + `fs_backup` / `fs_tmp_init` + `validate_version`。
 
 ### v1.10.0 —— 设备侧深度对齐（POSIX 子集扩面第一批，已发布 2026-12-12）
 
