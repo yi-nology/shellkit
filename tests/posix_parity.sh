@@ -786,6 +786,27 @@ _pp_case_fs_tmp_init_cleanup() {
   if [ "$_pp_left" = "0" ]; then printf 'cleaned\n'; else printf 'leaked\n'; fi
 }
 
+# ---- validate_version：与主库 ERE 同一判定集合 ----
+_pp_case_validate_version_ok() {
+  for _pp_v in 1 1.2 1.2.3 v1.2.3 1.2.3-rc.1 1+build 1.2.3.4; do
+    validate_version "$_pp_v" && printf '%s ' "$_pp_v"
+  done
+  printf '\n'
+}
+_pp_case_validate_version_quirks() {
+  for _pp_v in 1.2a 1.2.3- 1..2 1-.. 1.-a 1-- 1+build; do
+    validate_version "$_pp_v" && printf '%s ' "$_pp_v"
+  done
+  printf '\n'
+}
+_pp_case_validate_version_bad() {
+  _pp_rc=0
+  for _pp_v in "" "V1.2.3" "1a" "1-" "1_" "1.2.3-rc.1+build" "x.y.z" "1++"; do
+    validate_version "$_pp_v" 2>/dev/null || _pp_rc=$((_pp_rc + 1))
+  done
+  printf 'rejected=%s last_err=[%s]\n' "$_pp_rc" "$SK_VALIDATE_ERR"
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -837,6 +858,7 @@ for _pp_name in \
   os_distro_family_debian os_distro_family_rhel os_distro_family_kylin_unknown \
   os_desktop_env_none os_desktop_env_priority \
   fs_backup_rotate fs_backup_ignore_tmp fs_backup_bad_keep fs_backup_noargs \
-  fs_backup_missing fs_tmp_init_cleanup; do
+  fs_backup_missing fs_tmp_init_cleanup \
+  validate_version_ok validate_version_quirks validate_version_bad; do
   _pp_run "$_pp_name"
 done

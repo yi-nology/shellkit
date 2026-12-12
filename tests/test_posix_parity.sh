@@ -201,6 +201,9 @@ fs_backup_bad_keep	2
 fs_backup_noargs	2
 fs_backup_missing	0
 fs_tmp_init_cleanup	0
+validate_version_ok	0
+validate_version_quirks	0
+validate_version_bad	0
 PARITY_EOF
 
 # ------------------------------------------------------------------
@@ -302,5 +305,40 @@ for __sh in dash busybox; do
 done
 
 # 用例数从实跑结果里取（写死会在加用例时变成「忘了改就红」的维护陷阱）
+
+# ------------------------------------------------------------------
+# 6. validate_version 的模糊差分：手写判定 vs 主库 ERE，400+ 个样本必须 0 分歧
+# ------------------------------------------------------------------
+{
+  printf '%s\n' "1+build" "1.2.3-rc.1+build" "1++" "1--" "v1.2.3" "V1.2.3" "1.2a" "1.2.3-" "1..2" ""
+  awk 'BEGIN {
+    srand(20261212);
+    chars = "0129aZvV.-+_ x";
+    for (i = 0; i < 400; i++) {
+      n = int(rand() * 10);
+      s = "";
+      for (j = 0; j < n; j++) s = s substr(chars, int(rand() * 13) + 1, 1);
+      print s;
+    }
+  }'
+} >"$d/vv_samples.txt"
+
+bash -c '
+  . "$1/lib/bootstrap.sh"
+  while IFS= read -r v; do
+    if validate_version "$v" 2>/dev/null; then printf "%s\t1\n" "$v"; else printf "%s\t0\n" "$v"; fi
+  done < "$2"
+' _ "$TEST_ROOT" "$d/vv_samples.txt" >"$d/vv_bash.txt"
+sh -c '
+  . "$1/lib/posix/shellkit-posix.sh"
+  while IFS= read -r v; do
+    if validate_version "$v" 2>/dev/null; then printf "%s\t1\n" "$v"; else printf "%s\t0\n" "$v"; fi
+  done < "$2"
+' _ "$TEST_ROOT" "$d/vv_samples.txt" >"$d/vv_posix.txt"
+if ! diff -u "$d/vv_bash.txt" "$d/vv_posix.txt" >"$d/vv_diff.txt" 2>&1; then
+  _fail "validate_version 的模糊差分出现分歧（手写判定与主库 ERE 不同义）："
+  cat "$d/vv_diff.txt" >&2
+fi
+
 __cases=$(grep -c '[^[:space:]]' "$d/bash.txt")
 echo "OK: POSIX 子集与 bash core 的 $__cases 个用例逐字一致"

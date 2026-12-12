@@ -180,10 +180,6 @@ _reason_for() {
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
       return 0
       ;;
-    validate_version)
-      printf '%s' "主库用 ERE 正则表达版本号形状；POSIX 没有正则，手写状态机的等价性没法保证 ⇒ 本版明确不提供（下一批单独做）"
-      return 0
-      ;;
 
     net_request | net_json | net_wait_port | net_wait_http)
       printf '%s' "POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测"
@@ -265,7 +261,7 @@ _reason_for() {
       printf '%s' "POSIX 子集提供 str_trim / str_lower / str_upper / str_repeat / str_contains / str_starts_with / str_ends_with"
       ;;
     validate.sh)
-      printf '%s' "POSIX 子集提供 validate_not_empty / validate_single_line / validate_key / validate_port / validate_ip / validate_abs_path / validate_url / validate_enum"
+      printf '%s' "POSIX 子集提供完整校验组（validate_not_empty / validate_single_line / validate_key / validate_port / validate_ip / validate_abs_path / validate_url / validate_enum / validate_version）"
       ;;
     trap.sh)
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
@@ -382,6 +378,9 @@ _yes_note_for() {
       ;;
     validate_ip)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（四段十进制、每段 0-255、不接受前导零）。差别：主库用一条 ERE 正则，POSIX 无正则 ⇒ 改成逐段判定（每段六个模式穷举），集合等价；⚠️ 范围类的 locale 敏感点两侧一致（UTF-8 排序规则下 [0-9] 可能匹配非 ASCII 数字 —— 这是**两侧共有**的缺陷，修它要动主库的 stable 函数，另提一版）"
+      ;;
+    validate_version)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一判定集合（可选小写 v 前缀 + 数字串 + 空或 [-+.] 开头的后缀，后缀其余字符限 [0-9A-Za-z.-]；1.2a / 1.2.3- 在主库与设备侧同样接受，1.2.3-rc.1+build 同样拒绝；经 400+ 样本模糊差分验证 0 分歧）"
       ;;
     fs_atomic_write)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（同目录临时文件 + rename；默认权限 600；失败清掉临时文件退 1）。差别：主库有 SHELLKIT_DRY_RUN 干跑这一层，POSIX 子集没有"

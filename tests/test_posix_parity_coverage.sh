@@ -105,12 +105,18 @@ _mutate m2 "$_m2" && _must_be_caught m2
 _mutate m3 "$_m3" && _must_be_caught m3
 # M5：配置层删除的平移起点写死为 0
 _m5='index($0, "_sp_cldel_j=$_sp_cldel_i") { sub(/=\$_sp_cldel_i/, "=0") }'
+# M7：validate_version 把 + 也放进后缀字符集（主库只允许 + 在首字符 ⇒ 1.2.3-rc.1+build 被误放行）
+_m7='index($0, "*\[!0-9A-Za-z.-\]*") { sub(/0-9A-Za-z\.\-\]/, "0-9A-Za-z.+-]") }'
+# M8：fs_backup 轮转时不排除原子写的 .tmp.?????? 临时文件 ⇒ 临时文件顶掉真备份
+_m8='index($0, "*.tmp.??????) continue ;;") { print "      : ;;"; next }'
 # M6：conf_set 写完不同步配置层
 _m6='index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"") { print "    :"; next }'
 
 _mutate m4 "$_m4" && _must_be_caught m4
 _mutate m5 "$_m5" && _must_be_caught m5
 _mutate m6 "$_m6" && _must_be_caught m6
+_mutate m7 "$_m7" && _must_be_caught m7
+_mutate m8 "$_m8" && _must_be_caught m8
 
 __yes_count=$(awk -F'\t' '$2=="yes"' "$CAP" | wc -l | tr -d ' ')
-echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；六处变异自证全部变红"
+echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；八处变异自证全部变红"

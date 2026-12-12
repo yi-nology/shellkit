@@ -1117,6 +1117,45 @@ validate_enum() {
   return 1
 }
 
+# validate_version VALUE —— x.y.z 或 v1.2.3 形式的版本号
+#
+# 与主库 ERE ^v?[0-9]+(\.[0-9]+){0,2}([-.+][0-9A-Za-z.-]+)?$ 严格等价：
+# 原正则的「0~2 个 .数字 + 一个可选 [-.+] 开头后缀」合起来，等价于
+# 「前导数字串 + 空，或以 - / . / + 开头且后面全是 [0-9A-Za-z.-]」
+# （[0-9A-Za-z.-] 末尾的 - 是字面量，所以 .2a 与 1.2.3- 在主库里也是合法值 ——
+# 同义优先于修正，设备侧与主库保持同一判定集合）。
+validate_version() {
+  _sp_vvn_orig=${1:-}
+  _sp_vvn_v=$_sp_vvn_orig
+  case "$_sp_vvn_v" in
+    v*) _sp_vvn_v=${_sp_vvn_v#v} ;;
+  esac
+  case "$_sp_vvn_v" in
+    [0-9]*) ;;
+    *)
+      SK_VALIDATE_ERR="invalid version: $_sp_vvn_orig"
+      return 1
+      ;;
+  esac
+  _sp_vvn_rest=${_sp_vvn_v#"${_sp_vvn_v%%[!0-9]*}"}
+  if [ -z "$_sp_vvn_rest" ]; then
+    return 0
+  fi
+  case "$_sp_vvn_rest" in
+    [-+.]?*)
+      # 分隔符 - / . / + 只允许出现在后缀的**第一个字符**；
+      # 其余字符必须与主库 [0-9A-Za-z.-] 一致（不含 +，所以 1.2.3-rc.1+build 非法）
+      _sp_vvn_tail=${_sp_vvn_rest#?}
+      case "$_sp_vvn_tail" in
+        *[!0-9A-Za-z.-]*) ;;
+        *) return 0 ;;
+      esac
+      ;;
+  esac
+  SK_VALIDATE_ERR="invalid version: $_sp_vvn_orig"
+  return 1
+}
+
 # ---- 下载与校验 ----
 
 # net_sha256 FILE —— 算 sha256（stdout 是摘要）

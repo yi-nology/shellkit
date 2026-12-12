@@ -1024,6 +1024,30 @@ EXIT handler。此前链了 ⇒ 子 shell 退出时替父进程执行父进程�
 
 判据：`api-baseline-check` / `api-freeze-check` / `compatibility-check` 三道既有门禁全绿（无需新门禁）。
 
+### 1.11.0 → 1.12.0：发行版探测 + 备份/临时目录 + validate_version（只加不改）
+
+主库一个字没动：公开函数仍是 184 个、stable 仍是 78 个、API 冻结清单不变。
+设备侧（POSIX 子集）能力清单 **70 → 79**：
+
+| 组 | 新增 | 干什么 |
+|---|---|---|
+| 发行版与桌面 | `os_release_field`、`os_distro_id`、`os_distro_name`、`os_distro_family`、`os_desktop_env`、`os_is_desktop` | 解析 `os-release`、判发行版族（debian/rhel/suse/arch/alpine/unknown）、判桌面环境 |
+| 文件 | `fs_backup`、`fs_tmp_init` | 时间戳备份并保留最新 N 份（同一秒加序号防覆盖、原子写）；初始化临时目录并在退出时清理 |
+| 校验 | `validate_version` | 版本号形状校验（与主库 ERE 同一判定集合，经 409 样本模糊差分 0 分歧） |
+
+**你的设备侧脚本要不要改：不要。** 这 9 个函数在主库里本来就有（同一套语义），
+POSIX 子集之前只是「设备侧没有」⇒ 现在补上了。
+
+两条给「写 POSIX 子集的人」的注意事项：
+
+- `validate_version` 的判定集合与主库 ERE **逐字一致**（含主库的历史口径：`1.2a`、`1.2.3-` 接受，
+  `1.2.3-rc.1+build` 拒绝 —— `+` 只允许出现在后缀的第一个字符）。
+- `fs_backup` 轮转时**排除 `*.tmp.??????`**（原子写的临时文件不是备份），且不用 `sort | while read`
+  提前退管道（避免 `sort` 吃到 SIGPIPE）。
+
+判据：同名对拍 **171 个用例**逐字一致；`validate_version` 409 样本模糊差分；
+设备侧绝对期望（ash 上跑）；**八处变异自证**；覆盖棘轮（79 个 `yes` 全有判据）。
+
 ### 1.10.0 → 1.11.0：配置层与下载层对齐 + 两处主库 bug 修复
 
 **设备侧（POSIX 子集）能力清单 60 → 70**：`conf` 模块全量可用（读侧 + 写侧 + dotenv）。

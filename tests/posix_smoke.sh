@@ -928,6 +928,19 @@ if [ "$_t_left" != "0" ]; then
   smoke_fail "fs_tmp_init must clean up the temporary directory on exit"
 fi
 
+# ---- validate_version：与主库 ERE 同一判定集合 ----
+for _v in 1 1.2 1.2.3 v1.2.3 1.2.3-rc.1 1+build 1.2a 1.2.3-; do
+  validate_version "$_v" || smoke_fail "validate_version must accept [$_v]"
+done
+for _v in "" V1.2.3 1a 1- 1_ "1.2.3-rc.1+build" 1++ x.y.z; do
+  if validate_version "$_v"; then
+    smoke_fail "validate_version must reject [$_v]"
+  fi
+done
+if [ "$SK_VALIDATE_ERR" != "invalid version: x.y.z" ]; then
+  smoke_fail "validate_version must write the reason into SK_VALIDATE_ERR"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true
