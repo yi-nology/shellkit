@@ -676,6 +676,93 @@ fs_tmpdir() {
   return 0
 }
 
+# _sp_tmp_cleanup —— 清理 fs_tmp_init 建出来的临时目录（与主库 _sk_tmp_cleanup 同口径）
+_sp_tmp_cleanup() {
+  if [ -n "${SK_TMPDIR:-}" ] && [ -d "$SK_TMPDIR" ] && [ "${SHELLKIT_TMP_KEEP:-0}" != "1" ]; then
+    rm -rf "$SK_TMPDIR"
+  fi
+  return 0
+}
+
+# fs_tmp_init —— 在当前 shell 初始化临时目录，并把清理动作推进清理栈
+#
+# 与主库同一口径：SHELLKIT_TMP_KEEP=1 时保留现场（排查用）。
+# 清理栈本身的差异见 capabilities.tsv 的 trap_push / trap_install（POSIX sh 没有
+# 可靠的子 shell 判定 ⇒ 父进程登记的清理条目在子 shell 退出时仍会被执行）。
+fs_tmp_init() {
+  if ! fs_tmpdir >/dev/null; then
+    return 1
+  fi
+  trap_push '_sp_tmp_cleanup'
+  trap_install
+  return 0
+}
+
+# fs_backup FILE [KEEP] —— 产出 FILE.bak.YYYYmmddHHMMSS，按名升序保留最新 KEEP 份
+#
+# 与主库同一口径：同一秒里备份两次加 pid 与序号后缀防覆盖；落盘用「同目录
+# 临时文件 + rename」（不留半截备份去顶掉完好的旧备份）；cp -p 保留权限与
+# 时间戳；轮转时排除 *.tmp.??????（原子写的临时文件不是备份）。
+fs_backup() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: fs_backup FILE [KEEP]"
+    return 2
+  fi
+  _sp_fb_file=$1
+  _sp_fb_keep=${2:-3}
+  case "$_sp_fb_keep" in
+    '' | *[!0-9]*)
+      log_error "invalid keep count: $_sp_fb_keep"
+      return 2
+      ;;
+  esac
+  if [ ! -f "$_sp_fb_file" ]; then
+    return 0
+  fi
+  _sp_fb_stamp=$(date +%Y%m%d%H%M%S) || return 1
+  _sp_fb_bak="$_sp_fb_file.bak.$_sp_fb_stamp.$$"
+  _sp_fb_seq=0
+  while [ -e "$_sp_fb_bak" ]; do
+    _sp_fb_seq=$((_sp_fb_seq + 1))
+    _sp_fb_bak="$_sp_fb_file.bak.$_sp_fb_stamp.$$-$_sp_fb_seq"
+  done
+  _sp_fb_tmp=$(mktemp "$_sp_fb_bak.tmp.XXXXXX") || return 1
+  if ! cp -p "$_sp_fb_file" "$_sp_fb_tmp"; then
+    rm -f "$_sp_fb_tmp"
+    return 1
+  fi
+  if ! mv -f "$_sp_fb_tmp" "$_sp_fb_bak"; then
+    rm -f "$_sp_fb_tmp"
+    return 1
+  fi
+
+  _sp_fb_list=""
+  _sp_fb_total=0
+  for _sp_fb_x in "$_sp_fb_file".bak.*; do
+    case "$_sp_fb_x" in
+      *.tmp.??????) continue ;;
+    esac
+    if [ -e "$_sp_fb_x" ]; then
+      _sp_fb_list="$_sp_fb_list$_sp_fb_x
+"
+      _sp_fb_total=$((_sp_fb_total + 1))
+    fi
+  done
+  if [ "$_sp_fb_total" -gt "$_sp_fb_keep" ]; then
+    _sp_fb_n=$((_sp_fb_total - _sp_fb_keep))
+    # 按名升序（与主库 glob 展开同一 locale 排序口径），删掉最旧的 N 份。
+    # 不用 sort | while read：循环提前退会让 sort 吃到 SIGPIPE（pipefail 下误判）。
+    _sp_fb_sorted=$(printf '%s' "$_sp_fb_list" | LC_ALL=C sort) || return 1
+    _sp_fb_i=0
+    while [ "$_sp_fb_i" -lt "$_sp_fb_n" ]; do
+      _sp_fb_x=$(printf '%s\n' "$_sp_fb_sorted" | sed -n "$((_sp_fb_i + 1))p")
+      [ -n "$_sp_fb_x" ] && rm -f "$_sp_fb_x"
+      _sp_fb_i=$((_sp_fb_i + 1))
+    done
+  fi
+  return 0
+}
+
 # ---- 字符串 ----
 
 # _sp_is_name NAME —— 是否为合法 shell 变量名（与主库 _sk_is_name 同一口径）

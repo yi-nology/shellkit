@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 74 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 76 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -45,12 +45,12 @@ die	yes	POSIX 子集提供同名版本：与主库同一口径（**先退出码�
 fail	yes	POSIX 子集提供同名版本：与主库同一口径（**先退出码、后消息** —— 形如 die 3 「消息」；退出码非法按用法错退 2）。曾写成「先消息、后退出码」⇒ 同一份调用在设备侧退出码变成 255
 fs_atomic_copy	yes	POSIX 子集提供同名版本：与主库同一口径（源不存在退 1；给了 MODE 用它，否则目标是既有普通文件就保留它的权限、否则用源的权限；写临时文件 + rename）
 fs_atomic_write	yes	POSIX 子集提供同名版本：与主库同一口径（同目录临时文件 + rename；默认权限 600；失败清掉临时文件退 1）。差别：主库有 SHELLKIT_DRY_RUN 干跑这一层，POSIX 子集没有
-fs_backup	no	备份要按时间戳保留最新 N 份（主库用数组 + sort 排名字）⇒ 下一批单独做
+fs_backup	yes	POSIX 子集提供同名版本：与主库同一口径（同一秒多次备份加 pid+序号防覆盖；同目录临时文件 + rename；cp -p 保留权限与时间戳；排除 *.tmp.?????? 后按名升序保留最新 KEEP 份）。差别：没有 SHELLKIT_DRY_RUN 干跑层
 fs_ensure_block	yes	POSIX 子集提供同名版本：与主库同一口径（标记块整体替换、幂等；BEGIN 与 END 相同退 2；块替换用主库同款 awk 程序）
 fs_ensure_dir	yes	POSIX 子集提供同名版本：与主库同一口径（缺参数报用法错退 2；带 MODE 时 chmod 失败也不报错）
 fs_ensure_line	yes	POSIX 子集提供同名版本：与主库同一口径（整行精确匹配、不存在才追加、幂等；匹配走 awk 的 ENVIRON 而不是 -v —— -v 会把反斜杠转义掉，含反斜杠的行就再也匹配不上自己）
 fs_ensure_symlink	yes	POSIX 子集提供同名版本：与主库同一口径（已是正确链接则不动；目标是普通文件时拒绝退 1 —— 绝不覆盖普通文件）
-fs_tmp_init	no	POSIX 子集只给 fs_tmpdir：初始化并把清理动作推进清理栈那一圈，要跟主库「清理栈不按层隔离」的语义对齐 ⇒ 下一批单独做
+fs_tmp_init	yes	POSIX 子集提供同名版本：与主库同一口径（建临时目录并把 _sp_tmp_cleanup 推进清理栈；SHELLKIT_TMP_KEEP=1 时保留现场）。限制：清理栈本身在 POSIX sh 里不按子 shell 层隔离（见 trap_push 的说明）
 fs_tmpdir	yes	POSIX 子集提供同名版本：与主库同一口径（目录名按 uid+进程号；不注册清理栈）。差别：POSIX 没有 UID 这个只读变量 ⇒ 用 id -u 取同一个值
 git_default_branch	no	git 领域抽象在设备侧用不上
 git_fast_forward	no	git 领域抽象在设备侧用不上

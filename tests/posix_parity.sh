@@ -742,6 +742,50 @@ _pp_case_os_desktop_env_priority() {
   )
 }
 
+# ---- fs：备份轮转 / 临时目录初始化与清理 ----
+_pp_case_fs_backup_rotate() {
+  printf 'v1\n' >"$_pp_tmp/bk1.txt"
+  fs_backup "$_pp_tmp/bk1.txt" 2
+  printf 'v2\n' >"$_pp_tmp/bk1.txt"
+  fs_backup "$_pp_tmp/bk1.txt" 2
+  printf 'v3\n' >"$_pp_tmp/bk1.txt"
+  fs_backup "$_pp_tmp/bk1.txt" 2
+  _pp_n=0
+  for _pp_f in "$_pp_tmp"/bk1.txt.bak.*; do
+    [ -e "$_pp_f" ] && _pp_n=$((_pp_n + 1))
+  done
+  printf 'count=%s\n' "$_pp_n"
+  cat "$_pp_tmp"/bk1.txt.bak.*
+}
+_pp_case_fs_backup_ignore_tmp() {
+  printf 'v1\n' >"$_pp_tmp/bk2.txt"
+  : >"$_pp_tmp/bk2.txt.bak.20990101000000.1.tmp.ABCDEF"
+  fs_backup "$_pp_tmp/bk2.txt" 1
+  _pp_n=0
+  for _pp_f in "$_pp_tmp"/bk2.txt.bak.*; do
+    case "$_pp_f" in *.tmp.??????) continue ;; esac
+    [ -e "$_pp_f" ] && _pp_n=$((_pp_n + 1))
+  done
+  printf 'real_backups=%s\n' "$_pp_n"
+}
+_pp_case_fs_backup_bad_keep() { fs_backup "$_pp_tmp/bk1.txt" abc; }
+_pp_case_fs_backup_noargs() { fs_backup; }
+_pp_case_fs_backup_missing() { fs_backup "$_pp_tmp/no-such-file" 2; }
+_pp_case_fs_tmp_init_cleanup() {
+  mkdir -p "$_pp_tmp/troot"
+  (
+    TMPDIR="$_pp_tmp/troot"
+    export TMPDIR
+    fs_tmp_init
+    [ -d "$SK_TMPDIR" ] && printf 'created\n'
+  )
+  _pp_left=0
+  for _pp_d in "$_pp_tmp/troot"/shellkit-*; do
+    [ -d "$_pp_d" ] && _pp_left=1
+  done
+  if [ "$_pp_left" = "0" ]; then printf 'cleaned\n'; else printf 'leaked\n'; fi
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -791,6 +835,8 @@ for _pp_name in \
   os_release_quoted os_release_inner_quote os_release_missing_file os_release_noargs \
   os_distro_id_upper os_distro_name_fallback \
   os_distro_family_debian os_distro_family_rhel os_distro_family_kylin_unknown \
-  os_desktop_env_none os_desktop_env_priority; do
+  os_desktop_env_none os_desktop_env_priority \
+  fs_backup_rotate fs_backup_ignore_tmp fs_backup_bad_keep fs_backup_noargs \
+  fs_backup_missing fs_tmp_init_cleanup; do
   _pp_run "$_pp_name"
 done

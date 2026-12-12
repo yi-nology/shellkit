@@ -195,6 +195,12 @@ os_distro_family_rhel	0
 os_distro_family_kylin_unknown	0
 os_desktop_env_none	1
 os_desktop_env_priority	0
+fs_backup_rotate	0
+fs_backup_ignore_tmp	0
+fs_backup_bad_keep	2
+fs_backup_noargs	2
+fs_backup_missing	0
+fs_tmp_init_cleanup	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

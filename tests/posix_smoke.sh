@@ -894,6 +894,40 @@ fi
   fi
 ) || smoke_fail "os_is_desktop must be false when no desktop clues exist"
 
+# ---- fs_backup / fs_tmp_init：轮转、排除临时文件、退出清理 ----
+BK="$TMP/fs/bk.txt"
+printf 'v1\n' >"$BK"
+fs_backup "$BK" 1 2>/dev/null
+printf 'v2\n' >"$BK"
+fs_backup "$BK" 1 2>/dev/null
+_bk_n=0
+for _f in "$TMP"/fs/bk.txt.bak.*; do
+  [ -e "$_f" ] && _bk_n=$((_bk_n + 1))
+done
+if [ "$_bk_n" != "1" ]; then
+  smoke_fail "fs_backup must keep only KEEP backups"
+fi
+if ! cat "$TMP"/fs/bk.txt.bak.* 2>/dev/null | grep -q '^v1$'; then
+  smoke_fail "fs_backup must back up the previous content"
+fi
+if fs_backup "$BK" abc 2>/dev/null; then
+  smoke_fail "fs_backup must reject a non-numeric KEEP"
+fi
+mkdir -p "$TMP/troot"
+(
+  TMPDIR="$TMP/troot"
+  export TMPDIR
+  fs_tmp_init 2>/dev/null || exit 1
+  [ -d "$SK_TMPDIR" ] || exit 1
+) || smoke_fail "fs_tmp_init must create the temporary directory"
+_t_left=0
+for _d in "$TMP/troot"/shellkit-*; do
+  [ -d "$_d" ] && _t_left=1
+done
+if [ "$_t_left" != "0" ]; then
+  smoke_fail "fs_tmp_init must clean up the temporary directory on exit"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

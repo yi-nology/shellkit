@@ -184,14 +184,7 @@ _reason_for() {
       printf '%s' "主库用 ERE 正则表达版本号形状；POSIX 没有正则，手写状态机的等价性没法保证 ⇒ 本版明确不提供（下一批单独做）"
       return 0
       ;;
-    fs_backup)
-      printf '%s' "备份要按时间戳保留最新 N 份（主库用数组 + sort 排名字）⇒ 下一批单独做"
-      return 0
-      ;;
-    fs_tmp_init)
-      printf '%s' "POSIX 子集只给 fs_tmpdir：初始化并把清理动作推进清理栈那一圈，要跟主库「清理栈不按层隔离」的语义对齐 ⇒ 下一批单独做"
-      return 0
-      ;;
+
     net_request | net_json | net_wait_port | net_wait_http)
       printf '%s' "POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测"
       return 0
@@ -278,7 +271,7 @@ _reason_for() {
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
       ;;
     fs.sh)
-      printf '%s' "POSIX 子集提供 fs_ensure_dir / fs_ensure_file / fs_atomic_write / fs_atomic_copy / fs_ensure_line / fs_ensure_block / fs_ensure_symlink / fs_tmpdir"
+      printf '%s' "POSIX 子集提供 fs_ensure_dir / fs_ensure_file / fs_atomic_write / fs_atomic_copy / fs_ensure_line / fs_ensure_block / fs_ensure_symlink / fs_tmpdir / fs_tmp_init / fs_backup"
       ;;
     run.sh)
       printf '%s' "命令执行层依赖 bash 的上下文栈与脱敏规则"
@@ -407,6 +400,12 @@ _yes_note_for() {
       ;;
     fs_tmpdir)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（目录名按 uid+进程号；不注册清理栈）。差别：POSIX 没有 UID 这个只读变量 ⇒ 用 id -u 取同一个值"
+      ;;
+    fs_backup)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（同一秒多次备份加 pid+序号防覆盖；同目录临时文件 + rename；cp -p 保留权限与时间戳；排除 *.tmp.?????? 后按名升序保留最新 KEEP 份）。差别：没有 SHELLKIT_DRY_RUN 干跑层"
+      ;;
+    fs_tmp_init)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（建临时目录并把 _sp_tmp_cleanup 推进清理栈；SHELLKIT_TMP_KEEP=1 时保留现场）。限制：清理栈本身在 POSIX sh 里不按子 shell 层隔离（见 trap_push 的说明）"
       ;;
     net_verify)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（期望值为空单独报错退 5，不当成校验通过）"
