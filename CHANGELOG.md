@@ -2,6 +2,16 @@
 本文件由 `tools/release.sh` 在发版时自动追加，已发布的小节不要手改。
 最新的在最前面。每一条对应一个提交 —— 要看「为什么」而不是「改了什么」，读 `docs/MIGRATING.md`。
 
+## 1.10.0 — 2026-12-12
+
+adb0b70 docs(spec): v1.10.0 设计档 —— 设备侧深度对齐（POSIX 子集扩面第一批）
+785458c feat(posix): fs 组 6 个原语进设备侧（原子写 / 幂等追加 / 标记块 / 软链 / 临时目录）
+4073d64 feat(posix): str 组 7 个原语进设备侧（eval 写回 + 保留名镜像）
+1dbc5d3 feat(posix): validate 组 8 个原语进设备侧（SK_VALIDATE_ERR + 能力判据门禁）
+d174427 test(posix): 覆盖棘轮 + 四处变异自证；文档同步（POSIX/ROADMAP/MIGRATING）
+3dd105b fix(str): tr 的 POSIX 字符类不是所有构建都认 —— 静默不转的根因修掉
+f1b42f6 chore(coverage): 分支白名单移出 4 条已被新测试覆盖的分支
+
 ## 1.9.0 — 2026-12-06
 
 9a4a627 docs(roadmap): 记上 v1.8.0 已发布（含两笔发版窗口的环境事故）
