@@ -61,7 +61,8 @@ _pp_flat() {
     *'|') _pp_flat_v=${_pp_flat_v%|} ;;
   esac
   # 把本次运行的临时目录路径抹成 <TMP>：两次运行的路径不同，不抹就永远对不上
-  printf '%s' "$_pp_flat_v" | sed "s|$_pp_tmp|<TMP>|g"
+  # fs_tmpdir 的输出按 UID+进程号命名 ⇒ 两次运行的进程号也不同 ⇒ 一并抹掉
+  printf '%s' "$_pp_flat_v" | sed -e "s|$_pp_tmp|<TMP>|g" -e "s|/shellkit-[0-9][0-9]*-[0-9][0-9]*|<TMPDIR>|g"
 }
 
 _pp_run() {
@@ -159,6 +160,64 @@ _pp_case_require_cmd_present() { require_cmd sh; }
 _pp_case_require_cmd_missing() { require_cmd shellkit-no-such-cmd-xyz; }
 _pp_case_require_cmd_noargs() { require_cmd; }
 
+# ---- fs：原子写 / 幂等追加 / 标记块 / 软链 / 临时目录 ----
+_pp_case_fs_atomic_write_ok() {
+  fs_atomic_write "$_pp_tmp/aw.txt" "hello" && cat "$_pp_tmp/aw.txt"
+}
+_pp_case_fs_atomic_write_mode() {
+  fs_atomic_write "$_pp_tmp/aw2.txt" "x" 644 && ls -l "$_pp_tmp/aw2.txt" | cut -c1-10
+}
+_pp_case_fs_atomic_write_noargs() { fs_atomic_write; }
+_pp_case_fs_atomic_write_one_arg() { fs_atomic_write "$_pp_tmp/aw3.txt"; }
+_pp_case_fs_atomic_copy_ok() {
+  printf 'payload\n' >"$_pp_tmp/src.txt"
+  fs_atomic_copy "$_pp_tmp/src.txt" "$_pp_tmp/dst.txt" && cat "$_pp_tmp/dst.txt"
+}
+_pp_case_fs_atomic_copy_missing() { fs_atomic_copy "$_pp_tmp/nope.txt" "$_pp_tmp/dst2.txt"; }
+_pp_case_fs_atomic_copy_noargs() { fs_atomic_copy; }
+_pp_case_fs_ensure_line_ok() {
+  fs_ensure_line "$_pp_tmp/lines1.txt" "alpha" && cat "$_pp_tmp/lines1.txt"
+}
+_pp_case_fs_ensure_line_idempotent() {
+  fs_ensure_line "$_pp_tmp/lines2.txt" "alpha"
+  fs_ensure_line "$_pp_tmp/lines2.txt" "alpha"
+  cat "$_pp_tmp/lines2.txt"
+}
+_pp_case_fs_ensure_line_append() {
+  printf 'first\n' >"$_pp_tmp/lines3.txt"
+  fs_ensure_line "$_pp_tmp/lines3.txt" "second" && cat "$_pp_tmp/lines3.txt"
+}
+_pp_case_fs_ensure_line_empty() { fs_ensure_line "$_pp_tmp/lines4.txt" ""; }
+_pp_case_fs_ensure_line_newline() {
+  fs_ensure_line "$_pp_tmp/lines5.txt" "a
+b"
+}
+_pp_case_fs_ensure_line_noargs() { fs_ensure_line; }
+_pp_case_fs_ensure_block_ok() {
+  fs_ensure_block "$_pp_tmp/blk1.txt" "#BEGIN" "#END" "inside" && cat "$_pp_tmp/blk1.txt"
+}
+_pp_case_fs_ensure_block_replace() {
+  printf '#BEGIN\nold\n#END\n' >"$_pp_tmp/blk2.txt"
+  fs_ensure_block "$_pp_tmp/blk2.txt" "#BEGIN" "#END" "new" && cat "$_pp_tmp/blk2.txt"
+}
+_pp_case_fs_ensure_block_same_marker() { fs_ensure_block "$_pp_tmp/blk3.txt" "#X" "#X" "c"; }
+_pp_case_fs_ensure_block_noargs() { fs_ensure_block; }
+_pp_case_fs_ensure_symlink_ok() {
+  printf 'x\n' >"$_pp_tmp/target.txt"
+  fs_ensure_symlink "$_pp_tmp/target.txt" "$_pp_tmp/link1" && readlink "$_pp_tmp/link1" && cat "$_pp_tmp/link1"
+}
+_pp_case_fs_ensure_symlink_idempotent() {
+  printf 'x\n' >"$_pp_tmp/target2.txt"
+  fs_ensure_symlink "$_pp_tmp/target2.txt" "$_pp_tmp/link2"
+  fs_ensure_symlink "$_pp_tmp/target2.txt" "$_pp_tmp/link2" && readlink "$_pp_tmp/link2"
+}
+_pp_case_fs_ensure_symlink_refuse() {
+  printf 'keep\n' >"$_pp_tmp/plain.txt"
+  fs_ensure_symlink "$_pp_tmp/target3.txt" "$_pp_tmp/plain.txt"
+  cat "$_pp_tmp/plain.txt"
+}
+_pp_case_fs_tmpdir_ok() { fs_tmpdir; }
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -171,6 +230,13 @@ for _pp_name in \
   conf_get_any_one_arg conf_get_any_bad_key \
   os_name_ok os_arch_ok os_is_root_as_root os_is_root_as_user \
   os_has_cmd_present os_has_cmd_missing os_has_cmd_noargs \
-  require_cmd_present require_cmd_missing require_cmd_noargs; do
+  require_cmd_present require_cmd_missing require_cmd_noargs \
+  fs_atomic_write_ok fs_atomic_write_mode fs_atomic_write_noargs fs_atomic_write_one_arg \
+  fs_atomic_copy_ok fs_atomic_copy_missing fs_atomic_copy_noargs \
+  fs_ensure_line_ok fs_ensure_line_idempotent fs_ensure_line_append fs_ensure_line_empty \
+  fs_ensure_line_newline fs_ensure_line_noargs \
+  fs_ensure_block_ok fs_ensure_block_replace fs_ensure_block_same_marker fs_ensure_block_noargs \
+  fs_ensure_symlink_ok fs_ensure_symlink_idempotent fs_ensure_symlink_refuse \
+  fs_tmpdir_ok; do
   _pp_run "$_pp_name"
 done

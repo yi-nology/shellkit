@@ -554,6 +554,84 @@ else
 ' >&2
 fi
 
+# ---------------------------------------------------------------------------
+# fs 组：原子写 / 幂等追加 / 标记块 / 软链 / 临时目录
+#
+# 断言的是**结构事实**（文件在不在、内容对不对、权限对不对），不是只看退出码 ——
+# 退出码 0 但内容写歪了，同样是缺陷。设备侧最怕这个：脚本「跑成功了」，
+# 但配置文件已经被改坏。
+# ---------------------------------------------------------------------------
+FSDIR="$TMP/fs"
+mkdir -p "$FSDIR" || exit 1
+
+if fs_atomic_write "$FSDIR/a.txt" "hello" 2>/dev/null; then
+  :
+else
+  smoke_fail "fs_atomic_write must write the file"
+fi
+if [ "$(cat "$FSDIR/a.txt" 2>/dev/null)" != "hello" ]; then
+  smoke_fail "fs_atomic_write must write the content verbatim"
+fi
+if ls "$FSDIR" | grep -q '\.tmp\.'; then
+  smoke_fail "fs_atomic_write must not leave a temporary file behind"
+fi
+
+fs_atomic_write "$FSDIR/b.txt" "x" 600 2>/dev/null
+if [ "$(ls -l "$FSDIR/b.txt" | cut -c1-10)" != "-rw-------" ]; then
+  smoke_fail "fs_atomic_write must honour MODE (600)"
+fi
+
+if fs_ensure_line "$FSDIR/lines.txt" "alpha" 2>/dev/null; then
+  :
+else
+  smoke_fail "fs_ensure_line must append the line"
+fi
+fs_ensure_line "$FSDIR/lines.txt" "alpha" 2>/dev/null
+if [ "$(grep -c '^alpha$' "$FSDIR/lines.txt" 2>/dev/null)" != "1" ]; then
+  smoke_fail "fs_ensure_line must be idempotent (the line must appear exactly once)"
+fi
+if fs_ensure_line "$FSDIR/lines.txt" "" 2>/dev/null; then
+  smoke_fail "fs_ensure_line must reject an empty line"
+else
+  RC=$?
+  if [ "$RC" != "2" ]; then
+    smoke_fail "fs_ensure_line must exit 2 on an empty line (got $RC)"
+  fi
+fi
+
+if fs_ensure_block "$FSDIR/blk.txt" "#BEGIN" "#END" "inside" 2>/dev/null; then
+  :
+else
+  smoke_fail "fs_ensure_block must create the block"
+fi
+if ! grep -q '^inside$' "$FSDIR/blk.txt" 2>/dev/null; then
+  smoke_fail "fs_ensure_block must write the content inside the markers"
+fi
+fs_ensure_block "$FSDIR/blk.txt" "#BEGIN" "#END" "replaced" 2>/dev/null
+if grep -q '^inside$' "$FSDIR/blk.txt" 2>/dev/null; then
+  smoke_fail "fs_ensure_block must replace the old content"
+fi
+if ! grep -q '^replaced$' "$FSDIR/blk.txt" 2>/dev/null; then
+  smoke_fail "fs_ensure_block must write the new content"
+fi
+
+printf 'keep\n' >"$FSDIR/plain.txt"
+if fs_ensure_symlink "$FSDIR/target" "$FSDIR/plain.txt" 2>/dev/null; then
+  smoke_fail "fs_ensure_symlink must refuse to replace a regular file"
+fi
+if [ "$(cat "$FSDIR/plain.txt" 2>/dev/null)" != "keep" ]; then
+  smoke_fail "fs_ensure_symlink must not touch the regular file it refused to replace"
+fi
+fs_ensure_symlink "$FSDIR/target" "$FSDIR/link" 2>/dev/null
+if [ ! -L "$FSDIR/link" ]; then
+  smoke_fail "fs_ensure_symlink must create the symlink"
+fi
+
+TD=$(fs_tmpdir 2>/dev/null)
+if [ -z "$TD" ] || [ ! -d "$TD" ]; then
+  smoke_fail "fs_tmpdir must create and print the temporary directory"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

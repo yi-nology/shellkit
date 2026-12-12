@@ -373,6 +373,297 @@ fs_ensure_file() {
   return 0
 }
 
+# _sk_posix_fs_mode FILE —— 文件的权限位（八进制，如 644）；取不到就返回 1
+#
+# 与主库 _sk_fs_mode 同一口径：先试 BSD 的 stat -f，再试 GNU 的 stat -c；
+# 输出不是八进制就当没取到（别把垃圾当权限用）。
+_sk_posix_fs_mode() {
+  _sp_fm_f=$1
+  _sp_fm_m=""
+  if [ -z "$_sp_fm_f" ]; then
+    return 1
+  fi
+  if ! _sp_fm_m=$(stat -f '%Lp' "$_sp_fm_f" 2>/dev/null); then
+    if ! _sp_fm_m=$(stat -c '%a' "$_sp_fm_f" 2>/dev/null); then
+      return 1
+    fi
+  fi
+  case "$_sp_fm_m" in
+    '' | *[!0-7]*) return 1 ;;
+  esac
+  printf '%s' "$_sp_fm_m"
+  return 0
+}
+
+# _sk_posix_fs_has_newline TEXT —— 文本里有没有换行（与主库 _sk_fs_has_newline 同口径）
+_sk_posix_fs_has_newline() {
+  if [ "$(printf '%s' "$1" | wc -l)" -ne 0 ]; then
+    return 0
+  fi
+  return 1
+}
+
+# _sk_posix_fs_new_tmp FILE —— 在同目录建临时文件；FILE 存在时连权限一起复制过来
+_sk_posix_fs_new_tmp() {
+  _sp_nt_file=$1
+  _sp_nt_tmp=$(mktemp "$_sp_nt_file.tmp.XXXXXX") || return 1
+  if [ -f "$_sp_nt_file" ]; then
+    if ! cp -p "$_sp_nt_file" "$_sp_nt_tmp"; then
+      rm -f "$_sp_nt_tmp"
+      return 1
+    fi
+  fi
+  printf '%s\n' "$_sp_nt_tmp"
+  return 0
+}
+
+# fs_atomic_write FILE CONTENT [MODE] —— 原子写文件
+#
+# 与主库同一口径：同目录落临时文件 → 写 → chmod → rename。
+# 不用 cp -f：它先 truncate 目标再写，写到一半被打断（断电、磁盘满、进程被杀）
+# 留下的是**半截文件**；rename 是原子的，失败要么什么都没发生、要么整体换新。
+# 权限：MODE 给什么就是什么（默认 600），覆盖已有文件也照样改。
+# 与主库的差别（有意为之，capabilities.tsv 里写明）：主库有 SHELLKIT_DRY_RUN
+# 干跑这一层，POSIX 子集没有。
+fs_atomic_write() {
+  if [ "$#" -lt 2 ]; then
+    log_error "Usage: fs_atomic_write FILE CONTENT [MODE]"
+    return 2
+  fi
+  _sp_aw_file=$1
+  _sp_aw_content=$2
+  _sp_aw_mode=${3:-600}
+  _sp_aw_dir=$(dirname "$_sp_aw_file") || return 1
+  fs_ensure_dir "$_sp_aw_dir" "" || return 1
+  _sp_aw_tmp=$(mktemp "$_sp_aw_file.tmp.XXXXXX") || return 1
+  if ! printf '%s' "$_sp_aw_content" >"$_sp_aw_tmp"; then
+    rm -f "$_sp_aw_tmp"
+    return 1
+  fi
+  chmod "$_sp_aw_mode" "$_sp_aw_tmp" 2>/dev/null || true
+  if ! mv -f "$_sp_aw_tmp" "$_sp_aw_file"; then
+    rm -f "$_sp_aw_tmp"
+    return 1
+  fi
+  return 0
+}
+
+# fs_atomic_copy SRC DST [MODE] —— 按字节把 SRC 复制到 DST；写法是原子的
+#
+# 与主库同一口径：源不存在报 "source file does not exist" 退 1；
+# 权限给了 MODE 就用它，不给时目标是既有的普通文件就保留它的权限，
+# 否则用源的权限（目标是符号链接时按源走 —— 这里替换的是链接本身）。
+fs_atomic_copy() {
+  if [ "$#" -lt 2 ]; then
+    log_error "Usage: fs_atomic_copy SRC DST [MODE]"
+    return 2
+  fi
+  _sp_ac_src=$1
+  _sp_ac_dst=$2
+  _sp_ac_mode=${3:-}
+  if [ ! -f "$_sp_ac_src" ]; then
+    log_error "source file does not exist: $_sp_ac_src"
+    return 1
+  fi
+  _sp_ac_dir=$(dirname "$_sp_ac_dst") || return 1
+  fs_ensure_dir "$_sp_ac_dir" "" || return 1
+  if [ -n "$_sp_ac_mode" ]; then
+    _sp_ac_perm=$_sp_ac_mode
+  elif [ -e "$_sp_ac_dst" ] && [ ! -L "$_sp_ac_dst" ]; then
+    _sp_ac_perm=$(_sk_posix_fs_mode "$_sp_ac_dst") || _sp_ac_perm=""
+  else
+    _sp_ac_perm=$(_sk_posix_fs_mode "$_sp_ac_src") || _sp_ac_perm=""
+  fi
+  _sp_ac_tmp=$(mktemp "$_sp_ac_dst.tmp.XXXXXX") || return 1
+  if ! cp -f "$_sp_ac_src" "$_sp_ac_tmp"; then
+    rm -f "$_sp_ac_tmp"
+    return 1
+  fi
+  if [ -n "$_sp_ac_perm" ]; then
+    chmod "$_sp_ac_perm" "$_sp_ac_tmp" 2>/dev/null || true
+  fi
+  if ! mv -f "$_sp_ac_tmp" "$_sp_ac_dst"; then
+    rm -f "$_sp_ac_tmp"
+    return 1
+  fi
+  return 0
+}
+
+# fs_ensure_line FILE LINE —— 整行精确匹配；不存在才追加。幂等。
+fs_ensure_line() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: fs_ensure_line FILE LINE"
+    return 2
+  fi
+  _sp_el_file=$1
+  _sp_el_line=${2:-}
+  if [ -z "$_sp_el_line" ]; then
+    log_error "line must not be empty"
+    return 2
+  fi
+  if _sk_posix_fs_has_newline "$_sp_el_line"; then
+    log_error "line must not contain a newline"
+    return 2
+  fi
+  if [ -f "$_sp_el_file" ]; then
+    # 用 ENVIRON 传值：awk -v 会对赋值做转义（\t -> TAB），含反斜杠的行就再也匹配不上自己
+    if WANT=$_sp_el_line awk '$0 == ENVIRON["WANT"] { found = 1 } END { exit found ? 0 : 1 }' "$_sp_el_file"; then
+      return 0
+    fi
+  fi
+  _sp_el_dir=$(dirname "$_sp_el_file") || return 1
+  fs_ensure_dir "$_sp_el_dir" "" || return 1
+  _sp_el_tmp=$(_sk_posix_fs_new_tmp "$_sp_el_file") || return 1
+  if [ -f "$_sp_el_file" ] && [ -n "$(tail -c 1 "$_sp_el_file" 2>/dev/null)" ]; then
+    printf '\n' >>"$_sp_el_tmp" || {
+      rm -f "$_sp_el_tmp"
+      return 1
+    }
+  fi
+  printf '%s\n' "$_sp_el_line" >>"$_sp_el_tmp" || {
+    rm -f "$_sp_el_tmp"
+    return 1
+  }
+  if ! mv -f "$_sp_el_tmp" "$_sp_el_file"; then
+    rm -f "$_sp_el_tmp"
+    return 1
+  fi
+  return 0
+}
+
+# fs_ensure_block FILE BEGIN END CONTENT —— 标记块内内容整体替换；没有就追加。幂等。
+fs_ensure_block() {
+  if [ "$#" -lt 3 ]; then
+    log_error "Usage: fs_ensure_block FILE BEGIN END [CONTENT]"
+    return 2
+  fi
+  _sp_eb_file=$1
+  _sp_eb_begin=$2
+  _sp_eb_end=$3
+  _sp_eb_content=${4:-}
+  if [ -z "$_sp_eb_begin" ] || [ -z "$_sp_eb_end" ]; then
+    log_error "block markers must not be empty"
+    return 2
+  fi
+  if [ "$_sp_eb_begin" = "$_sp_eb_end" ]; then
+    log_error "block markers must differ"
+    return 2
+  fi
+  if _sk_posix_fs_has_newline "$_sp_eb_begin$_sp_eb_end"; then
+    log_error "block markers must be single lines"
+    return 2
+  fi
+  _sp_eb_dir=$(dirname "$_sp_eb_file") || return 1
+  fs_ensure_dir "$_sp_eb_dir" "" || return 1
+  _sp_eb_tmp=$(_sk_posix_fs_new_tmp "$_sp_eb_file") || return 1
+  _sp_eb_cf=$(mktemp "$_sp_eb_file.content.XXXXXX") || {
+    rm -f "$_sp_eb_tmp"
+    return 1
+  }
+  if ! printf '%s' "$_sp_eb_content" >"$_sp_eb_cf"; then
+    rm -f "$_sp_eb_tmp" "$_sp_eb_cf"
+    return 1
+  fi
+  if [ -f "$_sp_eb_file" ]; then
+    _sp_eb_src=$_sp_eb_file
+  else
+    _sp_eb_src=/dev/null
+  fi
+
+  # 标记同样走 ENVIRON：awk -v 会把 \t 之类转义掉，标记就再也匹配不上文件里的原样文本
+  if ! B=$_sp_eb_begin E=$_sp_eb_end awk -v cf="$_sp_eb_cf" '
+    function emit(   line) {
+      if (!emitted && cf != "") {
+        while ((getline line < cf) > 0) print line
+        close(cf)
+        emitted = 1
+      }
+    }
+    BEGIN { inblk = 0; seen = 0; emitted = 0; b = ENVIRON["B"]; e = ENVIRON["E"] }
+    !inblk && !seen && $0 == b { inblk = 1; seen = 1; print; next }
+    inblk {
+      if ($0 == e) { emit(); print e; inblk = 0 }
+      next
+    }
+    { print }
+    END {
+      if (inblk) { emit(); print e }
+      if (!seen) { print b; emit(); print e }
+    }
+  ' "$_sp_eb_src" >"$_sp_eb_tmp"; then
+    rm -f "$_sp_eb_tmp" "$_sp_eb_cf"
+    return 1
+  fi
+  rm -f "$_sp_eb_cf"
+
+  if [ -f "$_sp_eb_file" ] && cmp -s "$_sp_eb_tmp" "$_sp_eb_file"; then
+    rm -f "$_sp_eb_tmp"
+    return 0
+  fi
+  if ! mv -f "$_sp_eb_tmp" "$_sp_eb_file"; then
+    rm -f "$_sp_eb_tmp"
+    return 1
+  fi
+  return 0
+}
+
+# fs_ensure_symlink TARGET LINK —— 已是正确链接则不动；否者替换（绝不覆盖普通文件）
+fs_ensure_symlink() {
+  if [ "$#" -lt 2 ]; then
+    log_error "Usage: fs_ensure_symlink TARGET LINK"
+    return 2
+  fi
+  _sp_es_target=$1
+  _sp_es_link=$2
+  if [ -z "$_sp_es_target" ] || [ -z "$_sp_es_link" ]; then
+    log_error "fs_ensure_symlink requires TARGET and LINK"
+    return 2
+  fi
+  _sp_es_dir=$(dirname "$_sp_es_link") || return 1
+  fs_ensure_dir "$_sp_es_dir" "" || return 1
+  if [ -L "$_sp_es_link" ]; then
+    _sp_es_cur=$(readlink "$_sp_es_link" 2>/dev/null || true)
+    if [ "$_sp_es_cur" = "$_sp_es_target" ]; then
+      return 0
+    fi
+    rm -f "$_sp_es_link" || return 1
+  elif [ -e "$_sp_es_link" ]; then
+    log_error "refusing to replace a non-symlink: $_sp_es_link"
+    return 1
+  fi
+  if ! ln -s "$_sp_es_target" "$_sp_es_link"; then
+    return 1
+  fi
+  return 0
+}
+
+# fs_tmpdir —— 确保临时目录存在并输出路径
+#
+# 与主库同一口径：目录名按 UID+进程号确定（同一进程内的 $(...) 子 shell 拿到
+# 的是同一个目录）；它不注册 trap，外部有 EXIT 需求请用 trap_push/trap_install。
+# 差别：POSIX 没有 $UID（那是 bash 的只读变量）⇒ 用 id -u 取同一个值。
+fs_tmpdir() {
+  if [ -n "${SK_TMPDIR:-}" ] && [ -d "${SK_TMPDIR}" ]; then
+    printf '%s\n' "$SK_TMPDIR"
+    return 0
+  fi
+  _sp_td_base=${TMPDIR:-/tmp}
+  _sp_td_base=${_sp_td_base%/}
+  _sp_td_uid=$(id -u 2>/dev/null) || _sp_td_uid=0
+  _sp_td_dir="$_sp_td_base/shellkit-$_sp_td_uid-$$"
+  if [ -L "$_sp_td_dir" ]; then
+    log_error "refusing to use a symlinked temporary directory: $_sp_td_dir"
+    return 1
+  fi
+  if [ ! -d "$_sp_td_dir" ]; then
+    (umask 077 && mkdir -p "$_sp_td_dir") || return 1
+  fi
+  SK_TMPDIR=$_sp_td_dir
+  export SK_TMPDIR
+  printf '%s\n' "$SK_TMPDIR"
+  return 0
+}
+
 # ---- 下载与校验 ----
 
 # net_sha256 FILE —— 算 sha256（stdout 是摘要）

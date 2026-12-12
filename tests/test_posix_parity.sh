@@ -72,6 +72,27 @@ os_has_cmd_noargs	2
 require_cmd_present	0
 require_cmd_missing	3
 require_cmd_noargs	2
+fs_atomic_write_ok	0
+fs_atomic_write_mode	0
+fs_atomic_write_noargs	2
+fs_atomic_write_one_arg	2
+fs_atomic_copy_ok	0
+fs_atomic_copy_missing	1
+fs_atomic_copy_noargs	2
+fs_ensure_line_ok	0
+fs_ensure_line_idempotent	0
+fs_ensure_line_append	0
+fs_ensure_line_empty	2
+fs_ensure_line_newline	2
+fs_ensure_line_noargs	2
+fs_ensure_block_ok	0
+fs_ensure_block_replace	0
+fs_ensure_block_same_marker	2
+fs_ensure_block_noargs	2
+fs_ensure_symlink_ok	0
+fs_ensure_symlink_idempotent	0
+fs_ensure_symlink_refuse	0
+fs_tmpdir_ok	0
 PARITY_EOF
 
 # ------------------------------------------------------------------
@@ -172,4 +193,6 @@ for __sh in dash busybox; do
   fi
 done
 
-echo "OK: POSIX 子集与 bash core 的 39 个用例逐字一致"
+# 用例数从实跑结果里取（写死会在加用例时变成「忘了改就红」的维护陷阱）
+__cases=$(grep -c '[^[:space:]]' "$d/bash.txt")
+echo "OK: POSIX 子集与 bash core 的 $__cases 个用例逐字一致"

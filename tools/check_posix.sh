@@ -180,8 +180,12 @@ _reason_for() {
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
       return 0
       ;;
-    fs_atomic_write | fs_atomic_copy | fs_backup | fs_ensure_symlink)
-      printf '%s' "原子写 / 备份 / 符号链接在设备侧用不上"
+    fs_backup)
+      printf '%s' "备份要按时间戳保留最新 N 份（主库用数组 + sort 排名字）⇒ 下一批单独做"
+      return 0
+      ;;
+    fs_tmp_init)
+      printf '%s' "POSIX 子集只给 fs_tmpdir：初始化并把清理动作推进清理栈那一圈，要跟主库「清理栈不按层隔离」的语义对齐 ⇒ 下一批单独做"
       return 0
       ;;
     net_request | net_json | net_wait_port | net_wait_http)
@@ -273,7 +277,7 @@ _reason_for() {
       printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
       ;;
     fs.sh)
-      printf '%s' "POSIX 子集只给 fs_ensure_dir / fs_ensure_file"
+      printf '%s' "POSIX 子集提供 fs_ensure_dir / fs_ensure_file / fs_atomic_write / fs_atomic_copy / fs_ensure_line / fs_ensure_block / fs_ensure_symlink / fs_tmpdir"
       ;;
     run.sh)
       printf '%s' "命令执行层依赖 bash 的上下文栈与脱敏规则"
@@ -372,6 +376,24 @@ _yes_note_for() {
       ;;
     fs_ensure_dir)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缺参数报用法错退 2；带 MODE 时 chmod 失败也不报错）"
+      ;;
+    fs_atomic_write)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（同目录临时文件 + rename；默认权限 600；失败清掉临时文件退 1）。差别：主库有 SHELLKIT_DRY_RUN 干跑这一层，POSIX 子集没有"
+      ;;
+    fs_atomic_copy)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（源不存在退 1；给了 MODE 用它，否则目标是既有普通文件就保留它的权限、否则用源的权限；写临时文件 + rename）"
+      ;;
+    fs_ensure_line)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（整行精确匹配、不存在才追加、幂等；匹配走 awk 的 ENVIRON 而不是 -v —— -v 会把反斜杠转义掉，含反斜杠的行就再也匹配不上自己）"
+      ;;
+    fs_ensure_block)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（标记块整体替换、幂等；BEGIN 与 END 相同退 2；块替换用主库同款 awk 程序）"
+      ;;
+    fs_ensure_symlink)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（已是正确链接则不动；目标是普通文件时拒绝退 1 —— 绝不覆盖普通文件）"
+      ;;
+    fs_tmpdir)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（目录名按 uid+进程号；不注册清理栈）。差别：POSIX 没有 UID 这个只读变量 ⇒ 用 id -u 取同一个值"
       ;;
     net_verify)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（期望值为空单独报错退 5，不当成校验通过）"
@@ -514,9 +536,63 @@ fi
 # ---------------------------------------------------------------------------
 BASHISM_RE='(^|[^_[:alnum:]])local[[:space:]]|[[:space:]]\[\[|printf[[:space:]]+-v|(^|[^_[:alnum:]])source[[:space:]]|mapfile|readarray|(^|[^_[:alnum:]])declare[[:space:]]|(^|[^_[:alnum:]])typeset[[:space:]]|=~|\$\{[^}]*\^\^|\$\{[^}]*,,|\$\{!|<<<|[^$]\(\(|&>>|&>|\+=|<\(|>\(|\|&|(^|[^_[:alnum:]])function[[:space:]]|(^|[^_[:alnum:]])select[[:space:]]'
 
+# _strip_strings FILE —— 把引号里的内容抹掉（只留一对空引号），行号不变
+#
+# 为什么需要它：bashism 扫描要看的是**代码**，不是字符串。
+# POSIX 子集里有一处必然踩到：fs_ensure_block 把一段 awk 程序作为单引号字符串
+# 传进去，那段程序里有 awk 自己的语法（函数定义与双括号表达式），
+# 而行级正则看不见引号 ⇒ 整条判据被误判成「混进了 bash 语法」。
+# 同理，错误消息里的 source 一词也会被当成 bash 的 source 关键字。
+_strip_strings() {
+  awk '
+    BEGIN { inq = 0 }
+    {
+      line = $0
+      out = ""
+      i = 1
+      n = length(line)
+      while (i <= n) {
+        c = substr(line, i, 1)
+        # 单引号串可以跨行（POSIX 子集里有一段多行的 awk 程序就是单引号串）
+        # ⇒ 跨行状态要留着，不能一行一行各算各的。
+        if (inq) {
+          if (c == "\047") { inq = 0 }
+          i++
+          continue
+        }
+        if (c == "\047") {
+          inq = 1
+          i++
+          out = out " \"\" "
+          continue
+        }
+        if (c == "\"") {
+          i++
+          while (i <= n) {
+            cc = substr(line, i, 1)
+            if (cc == "\\") { i += 2; continue }
+            if (cc == "\"") { i++; break }
+            i++
+          }
+          out = out " \"\" "
+          continue
+        }
+        out = out c
+        i++
+      }
+      print out
+    }
+  ' "$1"
+}
+
+# _scan_bashisms FILE —— 打印命中的行（行号与原文件一致）
+_scan_bashisms() {
+  _strip_strings "$1" | grep -nE "$BASHISM_RE" 2>/dev/null | grep -v ':[[:space:]]*#' || true
+}
+
 for __f in "$POSIX_DIR"/*.sh; do
   [ -f "$__f" ] || continue
-  __hits="$(grep -nE "$BASHISM_RE" "$__f" 2>/dev/null | grep -v ':[[:space:]]*#' || true)"
+  __hits="$(_scan_bashisms "$__f")"
   if [ -n "$__hits" ]; then
     while IFS= read -r __hit; do
       [ -n "$__hit" ] || continue
@@ -526,6 +602,23 @@ $__hits
 EOF
   fi
 done
+
+# ---- 扫描器自测：它必须仍能挑出代码里的 bashism，但不能被字符串里的词带偏 ----
+# 没有这条自证，把扫描器改成「什么都不报」也能让门禁全绿 ⇒ 那道门静默失效。
+cat >"$WORK/self_bad.sh" <<'SELFBAD'
+local __x=1
+SELFBAD
+cat >"$WORK/self_ok.sh" <<'SELFOK'
+log_error "source file does not exist: x"
+awk 'function emit(   line) { while ((getline line < cf) > 0) print line }'
+SELFOK
+if [ -z "$(_scan_bashisms "$WORK/self_bad.sh")" ]; then
+  _fail "the bashism scanner no longer catches local in code (scanner self-test)"
+fi
+__selftest_ok="$(_scan_bashisms "$WORK/self_ok.sh")"
+if [ -n "$__selftest_ok" ]; then
+  _fail "the bashism scanner flags words inside string literals (scanner self-test): $__selftest_ok"
+fi
 
 # ---------------------------------------------------------------------------
 # 5) 能力清单
