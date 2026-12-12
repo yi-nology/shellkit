@@ -70,7 +70,7 @@ fi
 d="$(tmpdir)"
 mkdir -p "$d/tools" "$d/lib"
 cp -R "$ROOT/lib/." "$d/lib/"
-sed 's|POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集|设备侧没有包管理器，也不该动系统包|' "$ROOT/tools/check_posix.sh" >"$d/tools/check_posix.sh"
+sed 's|POSIX 子集提供 os_name / os_arch / os_is_root / os_has_cmd / os_release_field / os_distro_id / os_distro_name / os_distro_family / os_desktop_env / os_is_desktop；系统包安装与提权操作不进子集|设备侧没有包管理器，也不该动系统包|' "$ROOT/tools/check_posix.sh" >"$d/tools/check_posix.sh"
 if cmp -s "$ROOT/tools/check_posix.sh" "$d/tools/check_posix.sh"; then
   _fail "变异没落到源码上（os.sh 模块默认理由没变）—— 判据自己坏了"
 fi
