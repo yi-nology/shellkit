@@ -964,10 +964,16 @@ fi
 if lock_held "../evil" 2>/dev/null; then
   smoke_fail "lock_held must reject a path-traversing lock name"
 fi
-printf '1\n' >"$LK/shellkit-demo.lock/pid"
+# 用后台 sleep 的真实 pid 当「另一个活进程」：容器里脚本自己就是 PID 1，
+# 写死 1 会撞上 $$（busybox 容器实测踩到）。
+sleep 30 &
+_other_pid=$!
+printf '%s\n' "$_other_pid" >"$LK/shellkit-demo.lock/pid"
 if lock_release demo 2>/dev/null; then
   smoke_fail "lock_release must refuse a lock held by another pid"
 fi
+kill "$_other_pid" 2>/dev/null || true
+wait "$_other_pid" 2>/dev/null || true
 if [ ! -d "$LK/shellkit-demo.lock" ]; then
   smoke_fail "lock_release must not delete a lock held by another pid"
 fi
@@ -1043,10 +1049,9 @@ fi
 ) || smoke_fail "require_root must succeed for uid 0"
 (
   id() { printf '1000\n'; }
-  if require_root 2>/dev/null; then
-    exit 1
-  fi
-  [ "$?" = "3" ]
+  require_root 2>/dev/null
+  RC=$?
+  [ "$RC" = "3" ]
 ) || smoke_fail "require_root must exit 3 for non-root"
 
 # ---- 清理 ----
