@@ -51,7 +51,7 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 | 字符串 | `str_trim`、`str_lower`、`str_upper`、`str_repeat`、`str_contains`、`str_starts_with`、`str_ends_with` |
 | 校验 | `validate_not_empty`、`validate_single_line`、`validate_key`、`validate_port`、`validate_ip`、`validate_abs_path`、`validate_url`、`validate_enum` |
 | 下载与校验 | `net_download`、`net_sha256`、`net_verify` |
-| 配置 | `conf_init`、`conf_get_any` |
+| 配置 | `conf_init`、`conf_file`、`conf_format`、`conf_get`、`conf_has`、`conf_get_any`、`conf_load_dotenv`、`conf_source`、`conf_set`、`conf_unset`、`conf_disable`、`conf_keys` |
 | 版本 | `ver_cmp`、`ver_gt`、`ver_lt`、`ver_eq` |
 | 锁 | `lock_acquire`、`lock_release` |
 | 状态输出 | `status_emit`、`status_is_machine`、`status_state_valid`、`status_version`、`status_extra` |
@@ -66,7 +66,7 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 
 ## 设备侧的文件、字符串与校验（v1.10.0 起）
 
-主库 184 个公开函数里，**60 个**在 POSIX 子集里同名可用。设备侧脚本现在能做的
+主库 184 个公开函数里，**70 个**在 POSIX 子集里同名可用。设备侧脚本现在能做的
 三件大事：
 
 **幂等地改配置文件**（不用自己写「读—改—写」）：
@@ -99,10 +99,10 @@ if ! validate_port "$PORT"; then
 fi
 ```
 
-> ⚠️ 两处**声明过的差异**：`fs_atomic_write` / `fs_atomic_copy` 没有主库的
-> `SHELLKIT_DRY_RUN` 干跑层；`net_download` 的语义与主库**不一致**（主库有缓存复用、
-> `.part` 临时文件、镜像回退与 `downloading:` 日志）⇒ 它的判据在设备侧绝对期望里，
-> 不进同名对拍。清单的第三列写着这些差异。
+> ⚠️ **声明过的差异**：`fs_atomic_write` / `fs_atomic_copy` 与 `conf_set` /
+> `conf_unset` / `conf_disable` 没有主库的 `SHELLKIT_DRY_RUN` 干跑层。
+> 配置层在 POSIX 里没有数组，用动态变量（`SK_CONF_KEY_<i>` / `SK_CONF_VAL_<i>`）
+> 存键值，取值顺序与主库的平行数组一致。清单的第三列写着这些差异。
 
 ## 设备侧的进程层（proc_*）
 

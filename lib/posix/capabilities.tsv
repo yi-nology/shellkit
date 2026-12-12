@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 58 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 68 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -28,18 +28,18 @@ cli_opts	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 cli_run	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 cli_usage_cmd	no	CLI 框架与 man 页是开发期的事，设备侧不生成
 cli_usage_global	no	CLI 框架与 man 页是开发期的事，设备侧不生成
-conf_disable	no	POSIX 子集只给 conf_init 与 conf_get_any
-conf_file	no	POSIX 子集只给 conf_init 与 conf_get_any
-conf_format	no	POSIX 子集只给 conf_init 与 conf_get_any
-conf_get	no	POSIX 子集只给 conf_init 与 conf_get_any（无「配置层」这一层）
-conf_get_any	yes	POSIX 子集提供同名版本：与主库同一口径（默认值可省；键名非法打印默认值并退 2）
-conf_has	no	POSIX 子集只给 conf_init 与 conf_get_any（无「配置层」这一层）
-conf_init	yes	POSIX 子集只支持 env 格式（KEY=VALUE）：--format dotenv **显式拒绝**退 2（默默当 env 解析会让取到的值悄悄不同）
-conf_keys	no	POSIX 子集只给 conf_init 与 conf_get_any（无「配置层」这一层）
-conf_load_dotenv	no	POSIX 子集只给 conf_init 与 conf_get_any
-conf_set	no	POSIX 子集只给 conf_init 与 conf_get_any（无「配置层」这一层）
-conf_source	no	POSIX 子集只给 conf_init 与 conf_get_any
-conf_unset	no	POSIX 子集只给 conf_init 与 conf_get_any
+conf_disable	yes	POSIX 子集提供同名版本：与主库同一口径（临时文件 + rename；conf_set 保留 export 前缀与引号风格、值未变不写盘、权限 600；原子写层同上。差别：没有 SHELLKIT_DRY_RUN 干跑层）
+conf_file	yes	POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）
+conf_format	yes	POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）
+conf_get	yes	POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）
+conf_get_any	yes	POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）
+conf_has	yes	POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）
+conf_init	yes	POSIX 子集提供同名版本：与主库同一口径（支持 auto / env / dotenv 三种格式；严格格式下不合规的行载入时告警并跳过）
+conf_keys	yes	POSIX 子集提供同名版本：与主库同一口径（临时文件 + rename；conf_set 保留 export 前缀与引号风格、值未变不写盘、权限 600；原子写层同上。差别：没有 SHELLKIT_DRY_RUN 干跑层）
+conf_load_dotenv	yes	POSIX 子集提供同名版本：与主库同一口径（只进配置层不 export；非法行跳过并告警；文件不存在退 3）。差别：主库用平行数组存配置层，POSIX 没有数组 ⇒ 用动态变量 SK_CONF_KEY_<i> / SK_CONF_VAL_<i> 存
+conf_set	yes	POSIX 子集提供同名版本：与主库同一口径（临时文件 + rename；conf_set 保留 export 前缀与引号风格、值未变不写盘、权限 600；原子写层同上。差别：没有 SHELLKIT_DRY_RUN 干跑层）
+conf_source	yes	POSIX 子集提供同名版本：与主库同一口径（把 dotenv 的键 export 成环境变量，供子进程继承；非法行跳过并告警；文件不存在退 3）
+conf_unset	yes	POSIX 子集提供同名版本：与主库同一口径（临时文件 + rename；conf_set 保留 export 前缀与引号风格、值未变不写盘、权限 600；原子写层同上。差别：没有 SHELLKIT_DRY_RUN 干跑层）
 confirm	no	交互在无人值守的设备侧用不上
 die	yes	POSIX 子集提供同名版本：与主库同一口径（**先退出码、后消息** —— 形如 die 3 「消息」；退出码非法按用法错退 2）。曾写成「先消息、后退出码」⇒ 同一份调用在设备侧退出码变成 255
 fail	yes	POSIX 子集提供同名版本：与主库同一口径（**先退出码、后消息** —— 形如 die 3 「消息」；退出码非法按用法错退 2）。曾写成「先消息、后退出码」⇒ 同一份调用在设备侧退出码变成 255

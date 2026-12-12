@@ -1162,22 +1162,281 @@ net_download() {
   return 0
 }
 
-# ---- 配置（环境变量 > 配置文件 > 默认值）----
+# ---- 配置（环境变量 > 配置层 > 配置文件 > 默认值）----
+SK_CONF_FILE=""
+SK_CONF_FORMAT="auto"
+SK_CONF_N=0
+SK_CONF_KEYS=""
+SK_CONF_VALUES=""
 
-_SK_POSIX_CONF=""
+_sp_conf_env_shape() {
+  case "${1:-}" in
+    *=*) ;;
+    *) return 1 ;;
+  esac
+  _sp_ces_k=${1%%=*}
+  validate_key "$_sp_ces_k"
+}
 
-# conf_init FILE —— 指定配置文件
+_sp_conf_dotenv_value() {
+  _sp_cdv_v=${1:-}
+  _sp_cdv_v="${_sp_cdv_v%"${_sp_cdv_v##*[![:space:]]}"}"
+  case "$_sp_cdv_v" in
+    '"'*'"')
+      if [ ${#_sp_cdv_v} -ge 2 ]; then
+        _sp_cdv_v=${_sp_cdv_v#?}
+        _sp_cdv_v=${_sp_cdv_v%?}
+      fi
+      ;;
+    "'"*"'")
+      if [ ${#_sp_cdv_v} -ge 2 ]; then
+        _sp_cdv_v=${_sp_cdv_v#?}
+        _sp_cdv_v=${_sp_cdv_v%?}
+      fi
+      ;;
+  esac
+  _SP_CONF_DVAL=$_sp_cdv_v
+  return 0
+}
+
+# 解析一行赋值：0=得到键值（_SP_CONF_PKEY/_SP_CONF_PVAL）；1=空行/注释；2=非法行
+_sp_conf_assign() {
+  _sp_ca_line=${1:-}
+  _sp_ca_fmt=${2:-auto}
+  _SP_CONF_PKEY=""
+  _SP_CONF_PVAL=""
+  case "$_sp_ca_line" in
+    '' | '#'*) return 1 ;;
+  esac
+  case "$_sp_ca_fmt" in
+    env | dotenv | auto) ;;
+    *) _sp_ca_fmt="auto" ;;
+  esac
+  if [ "$_sp_ca_fmt" = "auto" ]; then
+    if _sp_conf_env_shape "$_sp_ca_line"; then
+      _SP_CONF_PKEY=${_sp_ca_line%%=*}
+      _SP_CONF_PVAL=${_sp_ca_line#*=}
+      return 0
+    fi
+    _sp_ca_fmt="dotenv"
+  fi
+  _sp_ca_body="$_sp_ca_line"
+  case "$_sp_ca_fmt" in
+    env)
+      if ! _sp_conf_env_shape "$_sp_ca_body"; then
+        return 2
+      fi
+      _SP_CONF_PKEY=${_sp_ca_body%%=*}
+      _SP_CONF_PVAL=${_sp_ca_body#*=}
+      return 0
+      ;;
+    dotenv)
+      _sp_ca_body="${_sp_ca_body#"${_sp_ca_body%%[![:space:]]*}"}"
+      case "$_sp_ca_body" in
+        export[[:space:]]*)
+          _sp_ca_body=${_sp_ca_body#export}
+          _sp_ca_body="${_sp_ca_body#"${_sp_ca_body%%[![:space:]]*}"}"
+          ;;
+      esac
+      case "$_sp_ca_body" in
+        *=*) ;;
+        *) return 2 ;;
+      esac
+      _sp_ca_key=${_sp_ca_body%%=*}
+      if ! validate_key "$_sp_ca_key"; then
+        return 2
+      fi
+      _sp_conf_dotenv_value "${_sp_ca_body#*=}"
+      _SP_CONF_PKEY=$_sp_ca_key
+      _SP_CONF_PVAL=$_SP_CONF_DVAL
+      return 0
+      ;;
+  esac
+  return 2
+}
+
+_sp_conf_dotenv_token() {
+  _sp_cdt_v=${1:-}
+  _sp_conf_dotenv_value "$_sp_cdt_v"
+  if [ "$_SP_CONF_DVAL" = "$_sp_cdt_v" ]; then
+    printf '%s' "$_sp_cdt_v"
+    return 0
+  fi
+  _sp_cdt_cand="\"$_sp_cdt_v\""
+  _sp_conf_dotenv_value "$_sp_cdt_cand"
+  if [ "$_SP_CONF_DVAL" = "$_sp_cdt_v" ]; then
+    printf '%s' "$_sp_cdt_cand"
+    return 0
+  fi
+  _sp_cdt_cand="'$_sp_cdt_v'"
+  _sp_conf_dotenv_value "$_sp_cdt_cand"
+  if [ "$_SP_CONF_DVAL" = "$_sp_cdt_v" ]; then
+    printf '%s' "$_sp_cdt_cand"
+    return 0
+  fi
+  printf '%s' "$_sp_cdt_v"
+  return 0
+}
+
+_sp_conf_line_style() {
+  _sp_cln_line=${1:-}
+  _sp_cln_fmt=${2:-auto}
+  case "$_sp_cln_fmt" in
+    env)
+      printf 'env\n'
+      return 0
+      ;;
+    dotenv)
+      printf 'dotenv\n'
+      return 0
+      ;;
+  esac
+  if _sp_conf_env_shape "$_sp_cln_line"; then
+    printf 'env\n'
+  else
+    printf 'dotenv\n'
+  fi
+  return 0
+}
+
+_sp_conf_render_line() {
+  _sp_crl_line=${1:-}
+  _sp_crl_key=${2:-}
+  _sp_crl_value=${3:-}
+  _sp_crl_fmt=${4:-auto}
+  _sp_crl_style=$(_sp_conf_line_style "$_sp_crl_line" "$_sp_crl_fmt")
+  if [ "$_sp_crl_style" = "env" ]; then
+    printf '%s=%s\n' "$_sp_crl_key" "$_sp_crl_value"
+    return
+  fi
+  _sp_crl_body="$_sp_crl_line"
+  _sp_crl_body="${_sp_crl_body#"${_sp_crl_body%%[![:space:]]*}"}"
+  _sp_crl_prefix=""
+  _sp_crl_quote=""
+  case "$_sp_crl_body" in
+    export[[:space:]]*)
+      _sp_crl_prefix="export "
+      _sp_crl_body=${_sp_crl_body#export}
+      _sp_crl_body="${_sp_crl_body#"${_sp_crl_body%%[![:space:]]*}"}"
+      ;;
+  esac
+  _sp_crl_raw=${_sp_crl_body#*=}
+  case "$_sp_crl_raw" in
+    '"'*'"') _sp_crl_quote='"' ;;
+    "'"*"'") _sp_crl_quote="'" ;;
+  esac
+  if [ -n "$_sp_crl_quote" ]; then
+    case "$_sp_crl_value" in
+      *"$_sp_crl_quote"*) _sp_crl_quote="" ;;
+    esac
+  fi
+  if [ -n "$_sp_crl_quote" ]; then
+    printf '%s%s=%s%s%s\n' "$_sp_crl_prefix" "$_sp_crl_key" "$_sp_crl_quote" "$_sp_crl_value" "$_sp_crl_quote"
+  else
+    printf '%s%s=%s\n' "$_sp_crl_prefix" "$_sp_crl_key" "$(_sp_conf_dotenv_token "$_sp_crl_value")"
+  fi
+}
+
+_sp_conf_new_line() {
+  _sp_cnl_key=${1:-}
+  _sp_cnl_value=${2:-}
+  _sp_cnl_fmt=${3:-auto}
+  case "$_sp_cnl_fmt" in
+    dotenv)
+      printf '%s=%s\n' "$_sp_cnl_key" "$(_sp_conf_dotenv_token "$_sp_cnl_value")"
+      ;;
+    *)
+      printf '%s=%s\n' "$_sp_cnl_key" "$_sp_cnl_value"
+      ;;
+  esac
+}
+
+_sp_conf_layer_set() {
+  _sp_clset_k=${1:-}
+  _sp_clset_v=${2:-}
+  _sp_clset_cur=""
+  _sp_clset_i=0
+  while [ "$_sp_clset_i" -lt "$SK_CONF_N" ]; do
+    eval "_sp_clset_cur=\${SK_CONF_KEY_${_sp_clset_i}-}"
+    if [ "$_sp_clset_cur" = "$_sp_clset_k" ]; then
+      _sp_set_var "SK_CONF_VAL_${_sp_clset_i}" "$_sp_clset_v"
+      return 0
+    fi
+    _sp_clset_i=$((_sp_clset_i + 1))
+  done
+  _sp_set_var "SK_CONF_KEY_${_sp_clset_i}" "$_sp_clset_k"
+  _sp_set_var "SK_CONF_VAL_${_sp_clset_i}" "$_sp_clset_v"
+  SK_CONF_N=$((SK_CONF_N + 1))
+  return 0
+}
+
+_sp_conf_layer_get() {
+  _sp_clget_k=${1:-}
+  _sp_clget_cur=""
+  _sp_clget_val=""
+  _sp_clget_i=0
+  while [ "$_sp_clget_i" -lt "$SK_CONF_N" ]; do
+    eval "_sp_clget_cur=\${SK_CONF_KEY_${_sp_clget_i}-}"
+    if [ "$_sp_clget_cur" = "$_sp_clget_k" ]; then
+      eval "_sp_clget_val=\${SK_CONF_VAL_${_sp_clget_i}-}"
+      printf '%s\n' "$_sp_clget_val"
+      return 0
+    fi
+    _sp_clget_i=$((_sp_clget_i + 1))
+  done
+  return 1
+}
+
+_sp_conf_layer_has() {
+  _sp_clhas_k=${1:-}
+  _sp_clhas_cur=""
+  _sp_clhas_i=0
+  while [ "$_sp_clhas_i" -lt "$SK_CONF_N" ]; do
+    eval "_sp_clhas_cur=\${SK_CONF_KEY_${_sp_clhas_i}-}"
+    if [ "$_sp_clhas_cur" = "$_sp_clhas_k" ]; then
+      return 0
+    fi
+    _sp_clhas_i=$((_sp_clhas_i + 1))
+  done
+  return 1
+}
+
+_sp_conf_layer_del() {
+  _sp_cldel_k=${1:-}
+  _sp_cldel_cur=""
+  _sp_cldel_next_k=""
+  _sp_cldel_next_v=""
+  _sp_cldel_i=0
+  while [ "$_sp_cldel_i" -lt "$SK_CONF_N" ]; do
+    eval "_sp_cldel_cur=\${SK_CONF_KEY_${_sp_cldel_i}-}"
+    if [ "$_sp_cldel_cur" = "$_sp_cldel_k" ]; then
+      _sp_cldel_j=$_sp_cldel_i
+      while [ "$_sp_cldel_j" -lt $((SK_CONF_N - 1)) ]; do
+        eval "_sp_cldel_next_k=\${SK_CONF_KEY_$((_sp_cldel_j + 1))-}"
+        eval "_sp_cldel_next_v=\${SK_CONF_VAL_$((_sp_cldel_j + 1))-}"
+        _sp_set_var "SK_CONF_KEY_${_sp_cldel_j}" "$_sp_cldel_next_k"
+        _sp_set_var "SK_CONF_VAL_${_sp_cldel_j}" "$_sp_cldel_next_v"
+        _sp_cldel_j=$((_sp_cldel_j + 1))
+      done
+      SK_CONF_N=$((SK_CONF_N - 1))
+      unset "SK_CONF_KEY_${SK_CONF_N}" "SK_CONF_VAL_${SK_CONF_N}"
+      return 0
+    fi
+    _sp_cldel_i=$((_sp_cldel_i + 1))
+  done
+  return 0
+}
+
+# conf_init FILE [--format env|dotenv]
 conf_init() {
-  # 与主库的差异（有意为之，capabilities.tsv 里写明）：主库支持 dotenv 格式，
-  # POSIX 子集只支持 env 风格（KEY=VALUE）⇒ 不支持的格式**显式拒绝**（退 2），
-  # 而不是默默当 env 解析 —— 默默当 env 解析 ⇒ 取到的值悄悄不同。
   _sp_ci_file=""
   _sp_ci_format=auto
+  _sp_ci_seen=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --format)
         if [ "$#" -lt 2 ]; then
-          log_error "Usage: conf_init FILE [--format env]"
+          log_error "Usage: conf_init FILE [--format env|dotenv]"
           return 2
         fi
         _sp_ci_format=$2
@@ -1187,77 +1446,354 @@ conf_init() {
         _sp_ci_format=${1#--format=}
         shift
         ;;
+      --)
+        shift
+        break
+        ;;
       -*)
-        log_error "Usage: conf_init FILE [--format env]"
+        log_error "Usage: conf_init FILE [--format env|dotenv]"
         return 2
         ;;
       *)
-        if [ -n "$_sp_ci_file" ]; then
-          log_error "Usage: conf_init FILE [--format env]"
+        if [ "$_sp_ci_seen" -eq 1 ]; then
+          log_error "Usage: conf_init FILE [--format env|dotenv]"
           return 2
         fi
         _sp_ci_file=$1
+        _sp_ci_seen=1
         shift
         ;;
     esac
   done
-  if [ -z "$_sp_ci_file" ]; then
-    log_error "Usage: conf_init FILE [--format env]"
+  if ! validate_not_empty "$_sp_ci_file"; then
+    log_error "configuration file path is required"
     return 2
   fi
   case "$_sp_ci_format" in
-    auto | env) ;;
+    auto | env | dotenv) ;;
     *)
-      log_error "unsupported configuration format: $_sp_ci_format (the POSIX subset supports env only)"
+      log_error "invalid configuration format: $_sp_ci_format"
       return 2
       ;;
   esac
+  SK_CONF_FILE=$_sp_ci_file
+  SK_CONF_FORMAT=$_sp_ci_format
+  export SK_CONF_FILE SK_CONF_FORMAT
   _SK_POSIX_CONF=$_sp_ci_file
+  if [ "$_sp_ci_format" != "auto" ] && [ -f "$_sp_ci_file" ]; then
+    _sp_ci_lineno=0
+    while IFS= read -r _sp_ci_line || [ -n "$_sp_ci_line" ]; do
+      _sp_ci_lineno=$((_sp_ci_lineno + 1))
+      case "$_sp_ci_line" in
+        '' | '#'*) continue ;;
+      esac
+      _sp_conf_assign "$_sp_ci_line" "$_sp_ci_format"
+      _sp_ci_rc=$?
+      if [ "$_sp_ci_rc" -eq 2 ]; then
+        if [ "$_sp_ci_format" = "env" ]; then
+          log_warn "skipping invalid configuration line: $_sp_ci_file:$_sp_ci_lineno"
+        else
+          log_warn "skipping invalid dotenv line: $_sp_ci_file:$_sp_ci_lineno"
+        fi
+      fi
+    done <"$_sp_ci_file"
+  fi
   return 0
+}
+
+conf_file() { printf '%s\n' "${SK_CONF_FILE:-}"; }
+conf_format() { printf '%s\n' "${SK_CONF_FORMAT:-auto}"; }
+
+conf_get() {
+  _sp_cg_key=${1:-}
+  _sp_cg_default=${2:-}
+  _sp_cg_file=${SK_CONF_FILE:-}
+  if ! validate_key "$_sp_cg_key"; then
+    printf '%s\n' "$_sp_cg_default"
+    return 2
+  fi
+  if _sp_cg_value=$(_sp_conf_layer_get "$_sp_cg_key"); then
+    printf '%s\n' "$_sp_cg_value"
+    return 0
+  fi
+  _sp_cg_found=0
+  _sp_cg_value=""
+  if [ -n "$_sp_cg_file" ] && [ -f "$_sp_cg_file" ]; then
+    while IFS= read -r _sp_cg_line || [ -n "$_sp_cg_line" ]; do
+      case "$_sp_cg_line" in
+        '' | '#'*) continue ;;
+      esac
+      if _sp_conf_assign "$_sp_cg_line" "${SK_CONF_FORMAT:-auto}"; then
+        if [ "$_SP_CONF_PKEY" = "$_sp_cg_key" ]; then
+          _sp_cg_value=$_SP_CONF_PVAL
+          _sp_cg_found=1
+        fi
+      fi
+    done <"$_sp_cg_file"
+  fi
+  if [ "$_sp_cg_found" -eq 0 ]; then
+    _sp_cg_value=$_sp_cg_default
+  fi
+  printf '%s\n' "$_sp_cg_value"
+  return 0
+}
+
+conf_has() {
+  _sp_ch_key=${1:-}
+  _sp_ch_file=${SK_CONF_FILE:-}
+  if ! validate_key "$_sp_ch_key"; then
+    return 2
+  fi
+  if _sp_conf_layer_has "$_sp_ch_key"; then
+    return 0
+  fi
+  if [ -z "$_sp_ch_file" ] || [ ! -f "$_sp_ch_file" ]; then
+    return 1
+  fi
+  while IFS= read -r _sp_ch_line || [ -n "$_sp_ch_line" ]; do
+    case "$_sp_ch_line" in
+      '' | '#'*) continue ;;
+    esac
+    if _sp_conf_assign "$_sp_ch_line" "${SK_CONF_FORMAT:-auto}"; then
+      if [ "$_SP_CONF_PKEY" = "$_sp_ch_key" ]; then
+        return 0
+      fi
+    fi
+  done <"$_sp_ch_file"
+  return 1
 }
 
 # _sk_posix_valid_name NAME —— 合法的变量名吗（eval 之前必须查）
+# 与主库 _sk_is_name 同一口径（拒绝数字开头 —— 否则 ${1ABC-} 会报 bad substitution）
 _sk_posix_valid_name() {
-  case "${1:-}" in
-    '' | *[!A-Za-z0-9_]*) return 1 ;;
-  esac
-  return 0
+  _sp_is_name "${1:-}"
 }
 
-# conf_get_any KEY DEFAULT —— 取配置值
 conf_get_any() {
-  # 与主库同一口径：默认值可省（主库 `conf_get_any KEY` 退 0 并打印空行）。
-  # 曾强制两个参数 ⇒ 同一个调用在设备侧退 2。
   if [ "$#" -lt 1 ]; then
     return 2
   fi
-  _sp_c_default=${2:-}
-  if ! _sk_posix_valid_name "$1"; then
-    printf '%s\n' "$_sp_c_default"
+  _sp_cga_key=$1
+  _sp_cga_default=${2:-}
+  if ! _sk_posix_valid_name "$_sp_cga_key"; then
+    printf '%s\n' "$_sp_cga_default"
     return 2
   fi
-  # 环境变量优先。用 printenv 而不是 eval 间接引用：POSIX 没有 ${!var}，
-  # eval 那一套既能注入又过不了 shellcheck 的 sh 方言；printenv 是标准命令，
-  # 键名查过了，取不到就是取不到（不报错，落到配置文件与默认值）。
-  _sp_c_env=$(printenv "$1" 2>/dev/null || true)
-  if [ -n "$_sp_c_env" ]; then
-    printf '%s\n' "$_sp_c_env"
+  # 与主库同一口径：读 shell 变量（不管有没有 export），名字已校验不会注入
+  _sp_cga_env=$(_sp_ref_get "$_sp_cga_key")
+  if [ -n "$_sp_cga_env" ]; then
+    printf '%s\n' "$_sp_cga_env"
     return 0
   fi
-  if [ -n "$_SK_POSIX_CONF" ] && [ -r "$_SK_POSIX_CONF" ]; then
-    while IFS= read -r _sp_c_line || [ -n "$_sp_c_line" ]; do
-      case "$_sp_c_line" in
-        "$1="*)
-          printf '%s\n' "${_sp_c_line#*=}"
-          return 0
-          ;;
-      esac
-    done <"$_SK_POSIX_CONF"
+  conf_get "$_sp_cga_key" "$_sp_cga_default"
+}
+
+conf_load_dotenv() {
+  _sp_cld_file=${1:-}
+  if ! validate_not_empty "$_sp_cld_file"; then
+    log_error "configuration file path is required"
+    return 2
   fi
-  printf '%s\n' "$_sp_c_default"
+  if [ ! -f "$_sp_cld_file" ] || [ ! -r "$_sp_cld_file" ]; then
+    log_error "Required file not found: $_sp_cld_file"
+    return 3
+  fi
+  _sp_cld_lineno=0
+  while IFS= read -r _sp_cld_line || [ -n "$_sp_cld_line" ]; do
+    _sp_cld_lineno=$((_sp_cld_lineno + 1))
+    _sp_conf_assign "$_sp_cld_line" dotenv
+    _sp_cld_rc=$?
+    case "$_sp_cld_rc" in
+      0) _sp_conf_layer_set "$_SP_CONF_PKEY" "$_SP_CONF_PVAL" ;;
+      1) ;;
+      2) log_warn "skipping invalid dotenv line: $_sp_cld_file:$_sp_cld_lineno" ;;
+    esac
+  done <"$_sp_cld_file"
   return 0
 }
 
+conf_source() {
+  _sp_cs_file=${1:-}
+  if ! validate_not_empty "$_sp_cs_file"; then
+    log_error "configuration file path is required"
+    return 2
+  fi
+  if [ ! -f "$_sp_cs_file" ] || [ ! -r "$_sp_cs_file" ]; then
+    log_error "Required file not found: $_sp_cs_file"
+    return 3
+  fi
+  _sp_cs_lineno=0
+  while IFS= read -r _sp_cs_line || [ -n "$_sp_cs_line" ]; do
+    _sp_cs_lineno=$((_sp_cs_lineno + 1))
+    _sp_conf_assign "$_sp_cs_line" dotenv
+    _sp_cs_rc=$?
+    case "$_sp_cs_rc" in
+      0) export "${_SP_CONF_PKEY}=${_SP_CONF_PVAL}" ;;
+      1) ;;
+      2) log_warn "skipping invalid dotenv line: $_sp_cs_file:$_sp_cs_lineno" ;;
+    esac
+  done <"$_sp_cs_file"
+  return 0
+}
+
+conf_set() {
+  _sp_cset_key=${1:-}
+  _sp_cset_value=${2:-}
+  _sp_cset_file=${SK_CONF_FILE:-}
+  _sp_cset_fmt=${SK_CONF_FORMAT:-auto}
+  if ! validate_key "$_sp_cset_key"; then
+    log_error "invalid configuration key: $_sp_cset_key"
+    return 2
+  fi
+  if ! validate_single_line "$_sp_cset_value"; then
+    log_error "configuration value must be a single line: $_sp_cset_key"
+    return 2
+  fi
+  if [ -z "$_sp_cset_file" ]; then
+    log_error "configuration file is not initialized"
+    return 3
+  fi
+  _sp_cset_origin=$(conf_get "$_sp_cset_key")
+  if conf_has "$_sp_cset_key" && [ "$_sp_cset_value" = "$_sp_cset_origin" ]; then
+    return 0
+  fi
+  _sp_cset_dir=$(dirname "$_sp_cset_file") || return 1
+  fs_ensure_dir "$_sp_cset_dir" "" || return 1
+  _sp_cset_tmp=$(mktemp "$_sp_cset_file.tmp.XXXXXX") || return 1
+  _sp_cset_replaced=0
+  _sp_cset_werr=0
+  if [ -f "$_sp_cset_file" ]; then
+    while IFS= read -r _sp_cset_line || [ -n "$_sp_cset_line" ]; do
+      if _sp_conf_assign "$_sp_cset_line" "$_sp_cset_fmt" && [ "$_SP_CONF_PKEY" = "$_sp_cset_key" ]; then
+        if [ "$_sp_cset_replaced" -eq 0 ]; then
+          _sp_conf_render_line "$_sp_cset_line" "$_sp_cset_key" "$_sp_cset_value" "$_sp_cset_fmt" || _sp_cset_werr=1
+          _sp_cset_replaced=1
+        fi
+        continue
+      fi
+      printf '%s\n' "$_sp_cset_line" || _sp_cset_werr=1
+    done <"$_sp_cset_file" >"$_sp_cset_tmp"
+  fi
+  if [ "$_sp_cset_replaced" -eq 0 ]; then
+    _sp_conf_new_line "$_sp_cset_key" "$_sp_cset_value" "$_sp_cset_fmt" >>"$_sp_cset_tmp" || _sp_cset_werr=1
+  fi
+  if [ "$_sp_cset_werr" -ne 0 ]; then
+    rm -f "$_sp_cset_tmp"
+    log_error "failed to write the file: $_sp_cset_file"
+    return 1
+  fi
+  chmod 600 "$_sp_cset_tmp" 2>/dev/null || true
+  if ! mv -f "$_sp_cset_tmp" "$_sp_cset_file"; then
+    rm -f "$_sp_cset_tmp"
+    return 1
+  fi
+  if _sp_conf_layer_has "$_sp_cset_key"; then
+    _sp_conf_layer_set "$_sp_cset_key" "$_sp_cset_value"
+  fi
+  return 0
+}
+
+conf_unset() {
+  _sp_cu_key=${1:-}
+  _sp_cu_file=${SK_CONF_FILE:-}
+  _sp_cu_fmt=${SK_CONF_FORMAT:-auto}
+  if ! validate_key "$_sp_cu_key"; then
+    return 2
+  fi
+  if ! conf_has "$_sp_cu_key"; then
+    return 0
+  fi
+  if [ -z "$_sp_cu_file" ]; then
+    _sp_conf_layer_del "$_sp_cu_key"
+    return 0
+  fi
+  _sp_cu_tmp=$(mktemp "$_sp_cu_file.tmp.XXXXXX") || return 1
+  _sp_cu_werr=0
+  while IFS= read -r _sp_cu_line || [ -n "$_sp_cu_line" ]; do
+    if _sp_conf_assign "$_sp_cu_line" "$_sp_cu_fmt" && [ "$_SP_CONF_PKEY" = "$_sp_cu_key" ]; then
+      continue
+    fi
+    printf '%s\n' "$_sp_cu_line" || _sp_cu_werr=1
+  done <"$_sp_cu_file" >"$_sp_cu_tmp"
+  if [ "$_sp_cu_werr" -ne 0 ]; then
+    rm -f "$_sp_cu_tmp"
+    log_error "failed to write the file: $_sp_cu_file"
+    return 1
+  fi
+  chmod 600 "$_sp_cu_tmp" 2>/dev/null || true
+  if ! mv -f "$_sp_cu_tmp" "$_sp_cu_file"; then
+    rm -f "$_sp_cu_tmp"
+    return 1
+  fi
+  _sp_conf_layer_del "$_sp_cu_key"
+  return 0
+}
+
+conf_disable() {
+  _sp_cd_key=${1:-}
+  _sp_cd_file=${SK_CONF_FILE:-}
+  _sp_cd_fmt=${SK_CONF_FORMAT:-auto}
+  if ! validate_key "$_sp_cd_key"; then
+    return 2
+  fi
+  if ! conf_has "$_sp_cd_key"; then
+    return 0
+  fi
+  if [ -z "$_sp_cd_file" ]; then
+    _sp_conf_layer_del "$_sp_cd_key"
+    return 0
+  fi
+  _sp_cd_tmp=$(mktemp "$_sp_cd_file.tmp.XXXXXX") || return 1
+  _sp_cd_werr=0
+  while IFS= read -r _sp_cd_line || [ -n "$_sp_cd_line" ]; do
+    if _sp_conf_assign "$_sp_cd_line" "$_sp_cd_fmt" && [ "$_SP_CONF_PKEY" = "$_sp_cd_key" ]; then
+      printf '# %s\n' "$_sp_cd_line" || _sp_cd_werr=1
+      continue
+    fi
+    printf '%s\n' "$_sp_cd_line" || _sp_cd_werr=1
+  done <"$_sp_cd_file" >"$_sp_cd_tmp"
+  if [ "$_sp_cd_werr" -ne 0 ]; then
+    rm -f "$_sp_cd_tmp"
+    log_error "failed to write the file: $_sp_cd_file"
+    return 1
+  fi
+  chmod 600 "$_sp_cd_tmp" 2>/dev/null || true
+  if ! mv -f "$_sp_cd_tmp" "$_sp_cd_file"; then
+    rm -f "$_sp_cd_tmp"
+    return 1
+  fi
+  _sp_conf_layer_del "$_sp_cd_key"
+  return 0
+}
+
+conf_keys() {
+  _sp_ck_file=${SK_CONF_FILE:-}
+  _sp_ck_layer_k=""
+  _sp_ck_i=0
+  while [ "$_sp_ck_i" -lt "$SK_CONF_N" ]; do
+    eval "_sp_ck_layer_k=\${SK_CONF_KEY_${_sp_ck_i}-}"
+    printf '%s\n' "$_sp_ck_layer_k"
+    _sp_ck_i=$((_sp_ck_i + 1))
+  done
+  if [ -z "$_sp_ck_file" ] || [ ! -f "$_sp_ck_file" ]; then
+    return 0
+  fi
+  while IFS= read -r _sp_ck_line || [ -n "$_sp_ck_line" ]; do
+    case "$_sp_ck_line" in
+      '' | '#'*) continue ;;
+    esac
+    if _sp_conf_assign "$_sp_ck_line" "${SK_CONF_FORMAT:-auto}"; then
+      if [ -n "$_SP_CONF_PKEY" ] && ! _sp_conf_layer_has "$_SP_CONF_PKEY"; then
+        printf '%s\n' "$_SP_CONF_PKEY"
+      fi
+    fi
+  done <"$_sp_ck_file"
+  return 0
+}
+
+# ---- 版本比较（纯 POSIX 分段比较）----
+
+_SK_POSIX_CONF=""
 # ---- 版本比较（纯 POSIX 分段比较）----
 
 # ver_cmp A B —— -1 / 0 / 1

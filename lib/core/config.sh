@@ -275,9 +275,13 @@ _sk_conf_layer_has() {
 
 # _sk_conf_layer_del KEY —— 从配置层删键；没有也算成功
 _sk_conf_layer_del() {
+  # __j 必须从**命中下标 __i** 开始平移：从 0 开始会把首元素顶掉，
+  # 变成「删 B 留下 B、丢了 A」（conf_load_dotenv 后 conf_unset/conf_disable 才走到）
   local __key=${1:-} __i=0 __j=0
   while [ "$__i" -lt "$SK_CONF_N" ]; do
     if [ "${SK_CONF_KEYS[$__i]}" = "$__key" ]; then
+      # 从**命中下标**开始平移；不能在同一行 local 里写 __j=$__i（词展开先于赋值）
+      __j=$__i
       while [ "$__j" -lt $((SK_CONF_N - 1)) ]; do
         SK_CONF_KEYS[$__j]=${SK_CONF_KEYS[$((__j + 1))]}
         SK_CONF_VALUES[$__j]=${SK_CONF_VALUES[$((__j + 1))]}

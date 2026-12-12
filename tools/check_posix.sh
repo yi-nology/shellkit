@@ -196,10 +196,7 @@ _reason_for() {
       printf '%s' "POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测"
       return 0
       ;;
-    conf_get | conf_set | conf_has | conf_keys)
-      printf '%s' "POSIX 子集只给 conf_init 与 conf_get_any（无「配置层」这一层）"
-      return 0
-      ;;
+
     ask | ask_yn | ask_choice | ask_multi | confirm)
       printf '%s' "交互在无人值守的设备侧用不上"
       return 0
@@ -320,7 +317,7 @@ _reason_for() {
       printf '%s' "POSIX 子集不给 HTTP 客户端"
       ;;
     config.sh)
-      printf '%s' "POSIX 子集只给 conf_init 与 conf_get_any"
+      printf '%s' "POSIX 子集提供完整 conf 层（conf_init / conf_get / conf_has / conf_set / conf_unset / conf_disable / conf_keys / dotenv）"
       ;;
     prompt.sh)
       printf '%s' "交互在无人值守的设备侧用不上"
@@ -417,11 +414,20 @@ _yes_note_for() {
     net_download)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缓存命中就复用；下载先落 .part 临时文件、成功才改名；镜像回退；四个退出码分开：2 用法错 / 3 没有 curl 或 wget / 4 下载失败 / 5 校验和不匹配）"
       ;;
-    conf_get_any)
-      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（默认值可省；键名非法打印默认值并退 2）"
-      ;;
     conf_init)
-      printf '%s' "POSIX 子集只支持 env 格式（KEY=VALUE）：--format dotenv **显式拒绝**退 2（默默当 env 解析会让取到的值悄悄不同）"
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（支持 auto / env / dotenv 三种格式；严格格式下不合规的行载入时告警并跳过）"
+      ;;
+    conf_file | conf_format | conf_get | conf_has | conf_get_any)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（取值链：环境变量 > 配置层 > 配置文件 > 默认值；键存在但值为空时不回落默认值；conf_get_any 读 shell 变量本身，不要求已 export）"
+      ;;
+    conf_load_dotenv)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（只进配置层不 export；非法行跳过并告警；文件不存在退 3）。差别：主库用平行数组存配置层，POSIX 没有数组 ⇒ 用动态变量 SK_CONF_KEY_<i> / SK_CONF_VAL_<i> 存"
+      ;;
+    conf_source)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（把 dotenv 的键 export 成环境变量，供子进程继承；非法行跳过并告警；文件不存在退 3）"
+      ;;
+    conf_set | conf_unset | conf_disable | conf_keys)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（临时文件 + rename；conf_set 保留 export 前缀与引号风格、值未变不写盘、权限 600；原子写层同上。差别：没有 SHELLKIT_DRY_RUN 干跑层）"
       ;;
     os_name | os_arch)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（linux|darwin|other、x86_64|aarch64|other；主库装载时用 \$OSTYPE 零 fork，设备侧装载时 fork 一次 uname）"

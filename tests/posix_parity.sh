@@ -463,6 +463,223 @@ _pp_case_net_download_no_tools() {
   )
 }
 
+# ---- conf：取值链 / dotenv / 写回一致性 / 配置层 ----
+# 这些变量由被 source 的库（主库或 POSIX 子集）读写 ⇒ shellcheck 单文件看不到使用点
+# shellcheck disable=SC2034
+_pp_conf_reset() {
+  SK_CONF_FILE=""
+  SK_CONF_FORMAT="auto"
+  SK_CONF_N=0
+  _sp_ci_i=0
+  while [ "$_sp_ci_i" -lt 16 ]; do
+    unset "SK_CONF_KEY_${_sp_ci_i}" "SK_CONF_VAL_${_sp_ci_i}"
+    _sp_ci_i=$((_sp_ci_i + 1))
+  done
+}
+_pp_inode() {
+  if stat -f '%i' "$1" >/dev/null 2>&1; then
+    stat -f '%i' "$1"
+  else
+    stat -c '%i' "$1"
+  fi
+}
+
+_pp_case_conf_get_before_init() {
+  _pp_conf_reset
+  conf_get ANY_KEY fallback
+}
+_pp_case_conf_init_and_file() {
+  _pp_conf_reset
+  printf 'A=1\n' >"$_pp_tmp/cf1.conf"
+  conf_init "$_pp_tmp/cf1.conf"
+  conf_file
+  conf_format
+}
+_pp_case_conf_init_dotenv() {
+  _pp_conf_reset
+  printf 'APP_NAME="demo app"\n' >"$_pp_tmp/cf2.env"
+  conf_init "$_pp_tmp/cf2.env" --format dotenv
+  conf_get APP_NAME
+  conf_format
+}
+_pp_case_conf_init_bad_format() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf3.env" --format yaml
+}
+_pp_case_conf_init_noargs() {
+  _pp_conf_reset
+  conf_init
+}
+_pp_case_conf_set_get() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf4.conf"
+  conf_set DB_HOST "127.0.0.1"
+  conf_get DB_HOST
+}
+_pp_case_conf_set_noop() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf5.conf"
+  conf_set DB_HOST "10.0.0.1"
+  _pp_i1=$(_pp_inode "$_pp_tmp/cf5.conf")
+  conf_set DB_HOST "10.0.0.1"
+  _pp_i2=$(_pp_inode "$_pp_tmp/cf5.conf")
+  [ "$_pp_i1" = "$_pp_i2" ] && printf 'same-inode\n' || printf 'changed-inode\n'
+}
+_pp_case_conf_set_bad_key() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf6.conf"
+  conf_set "BAD-KEY" "v"
+}
+_pp_case_conf_set_multiline() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf7.conf"
+  conf_set "GOOD_KEY" "$(printf 'a\nb')"
+}
+_pp_case_conf_set_uninit() {
+  _pp_conf_reset
+  conf_set "GOOD_KEY" "v"
+}
+_pp_case_conf_has_present() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf8.conf"
+  conf_set "KEY" "val"
+  conf_has KEY
+}
+_pp_case_conf_has_missing() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cf9.conf"
+  conf_has MISSING_KEY
+}
+_pp_case_conf_has_bad_key() {
+  _pp_conf_reset
+  conf_has "BAD-KEY"
+}
+_pp_case_conf_get_any_env() {
+  _pp_conf_reset
+  # shellcheck disable=SC2034
+  SK_PARITY_KEY="from-env"
+  conf_get_any SK_PARITY_KEY "fallback"
+}
+_pp_case_conf_get_any_digit() {
+  _pp_conf_reset
+  conf_get_any 1BAD dflt
+}
+_pp_case_conf_load_dotenv() {
+  _pp_conf_reset
+  cat >"$_pp_tmp/ce1.env" <<'EOF'
+# a comment
+PLAIN=value
+QUOTED="double quoted"
+SQUOTED='single quoted'
+EXPORTED=exported value
+EMPTY=
+invalid line here
+EOF
+  conf_load_dotenv "$_pp_tmp/ce1.env" 2>/dev/null
+  conf_get PLAIN
+  conf_get QUOTED
+  conf_get SQUOTED
+  conf_get EXPORTED
+  conf_get EMPTY
+  conf_has EMPTY
+}
+_pp_case_conf_load_dotenv_missing() {
+  _pp_conf_reset
+  conf_load_dotenv "$_pp_tmp/missing.env"
+}
+_pp_case_conf_source() {
+  _pp_conf_reset
+  printf 'EXPORTED_KEY=exported_value\n' >"$_pp_tmp/cs1.env"
+  conf_source "$_pp_tmp/cs1.env" >/dev/null 2>&1
+  printf '%s\n' "$EXPORTED_KEY"
+}
+_pp_case_conf_disable() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cd1.conf"
+  conf_set "DB_PORT" "3306"
+  conf_disable "DB_PORT"
+  conf_has "DB_PORT"
+  cat "$_pp_tmp/cd1.conf"
+}
+_pp_case_conf_unset() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/cu1.conf"
+  conf_set "TEMP_KEY" "x"
+  conf_unset "TEMP_KEY"
+  conf_has "TEMP_KEY"
+  cat "$_pp_tmp/cu1.conf"
+}
+_pp_case_conf_keys() {
+  _pp_conf_reset
+  conf_init "$_pp_tmp/ck1.conf"
+  conf_set "A1" "1"
+  conf_set "A2" "2"
+  conf_keys
+}
+_pp_case_conf_layer_multi() {
+  _pp_conf_reset
+  printf 'A=1\nB=2\nC=3\n' >"$_pp_tmp/cm1.env"
+  conf_load_dotenv "$_pp_tmp/cm1.env"
+  conf_unset "B"
+  conf_keys
+  conf_get "A"
+  conf_get "C"
+}
+_pp_case_conf_set_after_load() {
+  _pp_conf_reset
+  printf 'A=1\n' >"$_pp_tmp/csl.env"
+  conf_load_dotenv "$_pp_tmp/csl.env"
+  conf_set A 2
+  conf_get A
+}
+_pp_case_conf_set_export() {
+  _pp_conf_reset
+  printf 'export W_TOKEN=old-secret\n' >"$_pp_tmp/cwe.env"
+  conf_init "$_pp_tmp/cwe.env" --format dotenv
+  conf_set W_TOKEN new-secret
+  cat "$_pp_tmp/cwe.env"
+}
+_pp_case_conf_unset_export() {
+  _pp_conf_reset
+  printf 'export W_TOKEN=old-secret\nW_PLAIN=plain-value\n' >"$_pp_tmp/cwu.env"
+  conf_init "$_pp_tmp/cwu.env" --format dotenv
+  conf_unset W_TOKEN
+  cat "$_pp_tmp/cwu.env"
+}
+_pp_case_conf_set_quoted() {
+  _pp_conf_reset
+  printf 'Q_ONE="quoted value"\n' >"$_pp_tmp/cq.env"
+  conf_init "$_pp_tmp/cq.env" --format dotenv
+  conf_set Q_ONE "other value"
+  conf_get Q_ONE
+}
+_pp_case_conf_set_trailing_space() {
+  _pp_conf_reset
+  printf 'W_SPACED=plain\n' >"$_pp_tmp/cws.env"
+  conf_init "$_pp_tmp/cws.env" --format dotenv
+  conf_set W_SPACED "trailing "
+  conf_get W_SPACED
+}
+_pp_case_conf_set_duplicate() {
+  _pp_conf_reset
+  printf 'DUP=one\nDUP=two\n' >"$_pp_tmp/cdup.conf"
+  conf_init "$_pp_tmp/cdup.conf"
+  conf_set DUP three
+  cat "$_pp_tmp/cdup.conf"
+}
+_pp_case_conf_env_shape() {
+  _pp_conf_reset
+  printf 'Q_KEY="quoted"\n' >"$_pp_tmp/cshape.env"
+  conf_init "$_pp_tmp/cshape.env" --format env
+  conf_get Q_KEY
+}
+_pp_case_conf_init_strict_warn() {
+  _pp_conf_reset
+  printf 'GOOD=1\nBAD-KEY=2\n' >"$_pp_tmp/cwarn.env"
+  conf_init "$_pp_tmp/cwarn.env" --format env
+  conf_get GOOD
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -502,6 +719,12 @@ for _pp_name in \
   log_debug_off log_debug_on \
   str_lower_classless_tr str_upper_classless_tr \
   net_download_ok net_download_cached net_download_badsum net_download_noargs \
-  net_download_no_tools; do
+  net_download_no_tools \
+  conf_get_before_init conf_init_and_file conf_init_dotenv conf_init_bad_format conf_init_noargs \
+  conf_set_get conf_set_noop conf_set_bad_key conf_set_multiline conf_set_uninit \
+  conf_has_present conf_has_missing conf_has_bad_key conf_get_any_env conf_get_any_digit \
+  conf_load_dotenv conf_load_dotenv_missing conf_source conf_disable conf_unset \
+  conf_keys conf_layer_multi conf_set_after_load conf_set_export conf_unset_export conf_set_quoted \
+  conf_set_trailing_space conf_set_duplicate conf_env_shape conf_init_strict_warn; do
   _pp_run "$_pp_name"
 done

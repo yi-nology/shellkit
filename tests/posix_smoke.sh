@@ -812,6 +812,55 @@ else
   smoke_fail "cannot build the class-less tr stub"
 fi
 
+# ---------------------------------------------------------------------------
+# conf 组：取值链 / dotenv / 原子写回（设备侧绝对期望）
+# ---------------------------------------------------------------------------
+# 这些变量由被 source 的 POSIX 子集读写 ⇒ shellcheck 单文件看不到使用点
+# shellcheck disable=SC2034
+SK_CONF_FILE="" SK_CONF_FORMAT="auto" SK_CONF_N=0
+CONF_T="$TMP/conf"
+mkdir -p "$CONF_T"
+if [ "$(conf_get NOPE fallback)" != "fallback" ]; then
+  smoke_fail "conf_get must return the default before conf_init"
+fi
+conf_init "$CONF_T/app.conf"
+conf_set DB_HOST "127.0.0.1"
+conf_set DB_PORT "3306"
+if [ "$(conf_get DB_HOST)" != "127.0.0.1" ]; then
+  smoke_fail "conf_set + conf_get must round-trip"
+fi
+if [ "$(ls -l "$CONF_T/app.conf" | cut -c1-10)" != "-rw-------" ]; then
+  smoke_fail "conf_set must write the config with mode 600"
+fi
+if ! conf_has DB_PORT; then
+  smoke_fail "conf_has must find a configured key"
+fi
+conf_disable DB_PORT
+if conf_has DB_PORT; then
+  smoke_fail "conf_disable must comment the key out"
+fi
+if ! grep -q '^# DB_PORT=3306$' "$CONF_T/app.conf"; then
+  smoke_fail "conf_disable must keep the original value in the comment"
+fi
+printf 'export W_TOKEN=old\nQ="double quoted"\n' >"$CONF_T/app.env"
+conf_init "$CONF_T/app.env" --format dotenv
+conf_set W_TOKEN new-secret
+if [ "$(conf_get W_TOKEN)" != "new-secret" ]; then
+  smoke_fail "conf_set must keep an exported key readable"
+fi
+if ! grep -q '^export W_TOKEN=new-secret$' "$CONF_T/app.env"; then
+  smoke_fail "conf_set must keep the export prefix"
+fi
+if [ "$(conf_get Q)" != "double quoted" ]; then
+  smoke_fail "conf_init --format dotenv must strip paired quotes"
+fi
+printf 'L_A=1\nL_B=2\nL_C=3\n' >"$CONF_T/layer.env"
+conf_load_dotenv "$CONF_T/layer.env"
+conf_unset L_B
+if ! conf_has L_A || conf_has L_B || ! conf_has L_C; then
+  smoke_fail "deleting L_B from the config layer must leave L_A and L_C"
+fi
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

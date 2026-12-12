@@ -184,3 +184,16 @@ assert_eq "changed value" "$(conf_get AUTO_KEY)" "auto: conf_set must write a va
 conf_unset AUTO_KEY >/dev/null 2>&1
 assert_not_contains "$(cat "$auto_file")" "AUTO_KEY" "auto: conf_unset must remove an exported key"
 assert_eq "plain" "$(conf_get A_PLAIN)" "auto: the untouched key keeps its value"
+
+# ---- 配置层多键删除（v1.11.0 对拍抓到的 bug）----
+# 以前 _sk_conf_layer_del 的平移起点是 0 而不是命中下标 __i：
+# 删 L_B 会把 L_A 顶掉、L_B 留下。
+d9=$(tmpdir)
+printf 'L_A=1\nL_B=2\nL_C=3\n' >"$d9/layer.env"
+conf_load_dotenv "$d9/layer.env"
+conf_unset L_B
+assert_true conf_has L_A "deleting L_B must not drop L_A"
+assert_false conf_has L_B "deleting L_B must actually remove L_B"
+assert_true conf_has L_C "deleting L_B must not drop L_C"
+assert_eq "1" "$(conf_get L_A)" "L_A value must stay intact"
+assert_eq "3" "$(conf_get L_C)" "L_C value must stay intact"

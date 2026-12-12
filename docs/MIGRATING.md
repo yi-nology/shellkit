@@ -1024,6 +1024,40 @@ EXIT handler。此前链了 ⇒ 子 shell 退出时替父进程执行父进程�
 
 判据：`api-baseline-check` / `api-freeze-check` / `compatibility-check` 三道既有门禁全绿（无需新门禁）。
 
+### 1.10.0 → 1.11.0：配置层与下载层对齐 + 两处主库 bug 修复
+
+**设备侧（POSIX 子集）能力清单 60 → 70**：`conf` 模块全量可用（读侧 + 写侧 + dotenv）。
+
+| 函数 | 干什么 |
+|---|---|
+| `conf_file`、`conf_format` | 读当前配置文件路径与解析格式（`auto` / `env` / `dotenv`） |
+| `conf_get`、`conf_has` | 取值链：配置层 > 配置文件；键存在但值为空时不回落默认值 |
+| `conf_init --format dotenv` | 支持完整 dotenv 解析（`export` 前缀、成对引号剥离、未加引号去行尾空白）；严格格式下非法行告警跳过 |
+| `conf_load_dotenv`、`conf_source` | 前者只进配置层（不 export）；后者导出为环境变量供子进程继承 |
+| `conf_set`、`conf_unset`、`conf_disable`、`conf_keys` | 原子写（临时文件 + rename，权限 600）；保留 `export` 前缀与引号风格；值未变不写盘；`export KEY=...` 也能改/删 |
+
+**设备侧脚本要不要改：要。** 两处行为按主库口径收紧（POSIX 子集自己的返回码变化）：
+
+| 函数 | 1.10.0 的 POSIX 行为 | 1.11.0 的 POSIX 行为（= 主库口径） |
+| --- | --- | --- |
+| `net_download` | 直接下载到目标文件（半截文件会留下）；无缓存复用、无镜像回退 | 先落 `<DEST>.part.<pid>`，校验通过才改名；缓存命中复用；支持 `SHELLKIT_MIRROR_FROM` / `_TO` |
+| `net_download` | 缺 curl/wget 与下载失败都混用 | 缺 curl/wget 退 **3**（前置条件不满足），下载失败退 **4** |
+| `conf_init --format dotenv` | 退 2（不支持） | 正常解析（退 0） |
+
+**主库两处 bug 修复（由新增对拍抓出）**：
+
+1. `net_download` 的 `@exitcode 3`（没有 curl 或 wget）原来**不可达** ——
+   实现用 `if ! _sk_download_raw ...` 拿不到子命令退出码，把「缺工具」也归成了 4。
+   现在缺工具退 3，下载失败退 4（`net_download` 是 experimental，行为变化记录在此）。
+2. `_sk_conf_layer_del` 平移起点写成了 `0` 而不是命中下标 `__i` ——
+   `conf_load_dotenv` 载入多个键后，`conf_unset` / `conf_disable` 删中间键会**弄丢首元素、留下被删的键**。
+   现在从命中下标开始平移。
+
+判据：同名对拍 **151 个用例**逐字一致；设备侧绝对期望（ash 上跑）；
+**六处变异自证**（新增「配置层删除平移起点」与「`conf_set` 后同步配置层」）；
+`tests/test_config.sh` / `tests/test_net.sh` 补主库回归；`tests/test_tr_fallback.sh`
+覆盖主库全部大小写转换路径。
+
 ### 1.9.0 → 1.10.0：设备侧深度对齐 —— POSIX 子集扩面（只加不改）
 
 主库一个字没动：公开函数仍是 184 个、stable 仍是 78 个、API 冻结清单不变。

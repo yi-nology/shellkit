@@ -154,6 +154,36 @@ net_download_cached	0
 net_download_badsum	5
 net_download_noargs	2
 net_download_no_tools	3
+conf_get_before_init	0
+conf_init_and_file	0
+conf_init_dotenv	0
+conf_init_bad_format	2
+conf_init_noargs	2
+conf_set_get	0
+conf_set_noop	0
+conf_set_bad_key	2
+conf_set_multiline	2
+conf_set_uninit	3
+conf_has_present	0
+conf_has_missing	1
+conf_has_bad_key	2
+conf_get_any_env	0
+conf_get_any_digit	2
+conf_load_dotenv	0
+conf_load_dotenv_missing	3
+conf_source	0
+conf_disable	0
+conf_unset	0
+conf_keys	0
+conf_layer_multi	0
+conf_set_after_load	0
+conf_set_export	0
+conf_unset_export	0
+conf_set_quoted	0
+conf_set_trailing_space	0
+conf_set_duplicate	0
+conf_env_shape	0
+conf_init_strict_warn	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

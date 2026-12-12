@@ -20,6 +20,8 @@
 #     M2 fs_atomic_write 不 chmod（权限不对 ⇒ 配置文件的权限悄悄变了）
 #     M3 validate_ip 放宽段集合（接受前导零 ⇒ 010.1.1.1 被当成合法 IP）
 #     M4 str_repeat 的计数写死（重复次数不对 ⇒ 生成的内容短了）
+#     M5 配置层删除的平移起点从命中下标改成 0（删 B 丢 A）
+#     M6 conf_set 写完不同步配置层（配置层盖住文件 ⇒ 读到旧值）
 #   「改了实现但判据没变红」＝ 判据没有判据能力。
 set -u
 . "$(cd "$(dirname "$0")" && pwd)/test_helper.sh"
@@ -101,6 +103,14 @@ _m4='index($0, "-lt") && index($0, "_sp_sr_count") {
 _mutate m1 "$_m1" && _must_be_caught m1
 _mutate m2 "$_m2" && _must_be_caught m2
 _mutate m3 "$_m3" && _must_be_caught m3
-_mutate m4 "$_m4" && _must_be_caught m4
+# M5：配置层删除的平移起点写死为 0
+_m5='index($0, "_sp_cldel_j=$_sp_cldel_i") { sub(/=\$_sp_cldel_i/, "=0") }'
+# M6：conf_set 写完不同步配置层
+_m6='index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"") { print "    :"; next }'
 
-echo "OK: 能力清单里 60 个 yes 函数都有判据；四处变异自证全部变红"
+_mutate m4 "$_m4" && _must_be_caught m4
+_mutate m5 "$_m5" && _must_be_caught m5
+_mutate m6 "$_m6" && _must_be_caught m6
+
+__yes_count=$(awk -F'\t' '$2=="yes"' "$CAP" | wc -l | tr -d ' ')
+echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；六处变异自证全部变红"
