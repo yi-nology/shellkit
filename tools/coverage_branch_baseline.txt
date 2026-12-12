@@ -219,7 +219,6 @@ lib/core/fs.sh:_sk_fs_own_read:11
 lib/core/fs.sh:_sk_fs_own_read:3
 lib/core/fs.sh:_sk_fs_own_read:8
 lib/core/fs.sh:_sk_fs_own_sum:1
-lib/core/fs.sh:fs_atomic_copy:1
 lib/core/fs.sh:fs_atomic_copy:13
 lib/core/fs.sh:fs_atomic_copy:4
 lib/core/fs.sh:fs_atomic_copy:7
@@ -672,13 +671,10 @@ lib/core/str.sh:_sk_ref_get:1
 lib/core/str.sh:_sk_shell_quote:1
 lib/core/str.sh:_sk_uint:1
 lib/core/str.sh:_sk_uint:2
-lib/core/str.sh:str_ends_with:1
 lib/core/str.sh:str_lower:2
 lib/core/str.sh:str_lower:4
 lib/core/str.sh:str_parse_indices:14
 lib/core/str.sh:str_repeat:2
-lib/core/str.sh:str_repeat:4
-lib/core/str.sh:str_starts_with:1
 lib/core/str.sh:str_suggest:2
 lib/core/str.sh:str_trim:4
 lib/core/str.sh:str_upper:2
