@@ -220,6 +220,11 @@ trap_cleanup_lifo	0
 trap_cleanup_idempotent	0
 trap_cleanup_survives_failure	0
 trap_push_empty	0
+require_root_as_root	0
+require_root_as_user	3
+require_file_ok	0
+require_file_missing	3
+require_file_noargs	2
 PARITY_EOF
 
 # ------------------------------------------------------------------

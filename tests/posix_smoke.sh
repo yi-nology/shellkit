@@ -1016,6 +1016,39 @@ fi
 _SK_POSIX_TRAP_CMDS=$_saved_trap_cmds
 _SK_POSIX_TRAP_N=$_saved_trap_n
 
+# ---- 前置条件：require_root / require_file ----
+printf 'x\n' >"$TMP/req_f"
+if ! require_file "$TMP/req_f"; then
+  smoke_fail "require_file must accept an existing file"
+fi
+if require_file "$TMP/req_f" "$TMP/req_missing" 2>/dev/null; then
+  smoke_fail "require_file must reject a missing file"
+else
+  RC=$?
+  if [ "$RC" != "3" ]; then
+    smoke_fail "require_file must exit 3 on a missing file (got $RC)"
+  fi
+fi
+if require_file 2>/dev/null; then
+  smoke_fail "require_file must exit 2 without arguments"
+else
+  RC=$?
+  if [ "$RC" != "2" ]; then
+    smoke_fail "require_file must exit 2 without arguments (got $RC)"
+  fi
+fi
+(
+  id() { printf '0\n'; }
+  require_root 2>/dev/null || exit 1
+) || smoke_fail "require_root must succeed for uid 0"
+(
+  id() { printf '1000\n'; }
+  if require_root 2>/dev/null; then
+    exit 1
+  fi
+  [ "$?" = "3" ]
+) || smoke_fail "require_root must exit 3 for non-root"
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

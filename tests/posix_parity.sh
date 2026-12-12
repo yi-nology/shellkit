@@ -896,6 +896,22 @@ _pp_case_trap_push_empty() {
   trap_cleanup
 }
 
+# ---- 前置条件：require_root / require_file ----
+_pp_case_require_root_as_root() {
+  id() { printf '0\n'; }
+  require_root
+}
+_pp_case_require_root_as_user() {
+  id() { printf '1000\n'; }
+  require_root
+}
+_pp_case_require_file_ok() {
+  printf 'x\n' >"$_pp_tmp/rf1"
+  require_file "$_pp_tmp/rf1" "$_pp_tmp/rf1"
+}
+_pp_case_require_file_missing() { require_file "$_pp_tmp/rf1" "$_pp_tmp/no-such-file"; }
+_pp_case_require_file_noargs() { require_file; }
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -953,6 +969,8 @@ for _pp_name in \
   lock_held_free lock_held_badname lock_release_badname lock_release_other \
   lock_release_empty_pid \
   trap_pop_lifo trap_pop_empty trap_list_order trap_cleanup_lifo \
-  trap_cleanup_idempotent trap_cleanup_survives_failure trap_push_empty; do
+  trap_cleanup_idempotent trap_cleanup_survives_failure trap_push_empty \
+  require_root_as_root require_root_as_user require_file_ok require_file_missing \
+  require_file_noargs; do
   _pp_run "$_pp_name"
 done

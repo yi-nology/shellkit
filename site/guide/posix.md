@@ -47,8 +47,8 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 | 类别 | 函数 |
 | --- | --- |
 | 日志 | `log_info`、`log_ok`、`log_warn`、`log_error`、`log_debug`、`log_section` |
-| 失败 | `fail`、`die` |
-| 清理 | `trap_push`、`trap_install` |
+| 失败与前置 | `fail`、`die`、`require_cmd`、`require_root`、`require_file` |
+| 清理 | `trap_push`、`trap_install`、`trap_pop`、`trap_list`、`trap_cleanup` |
 | 重试 | `retry` |
 | 文件 | `fs_ensure_dir`、`fs_ensure_file`、`fs_atomic_write`、`fs_atomic_copy`、`fs_ensure_line`、`fs_ensure_block`、`fs_ensure_symlink`、`fs_tmpdir`、`fs_tmp_init`、`fs_backup` |
 | 字符串 | `str_trim`、`str_lower`、`str_upper`、`str_repeat`、`str_contains`、`str_starts_with`、`str_ends_with` |
@@ -57,7 +57,7 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 | 下载与校验 | `net_download`、`net_sha256`、`net_verify` |
 | 配置 | `conf_init`、`conf_file`、`conf_format`、`conf_get`、`conf_has`、`conf_get_any`、`conf_load_dotenv`、`conf_source`、`conf_set`、`conf_unset`、`conf_disable`、`conf_keys` |
 | 版本 | `ver_cmp`、`ver_gt`、`ver_lt`、`ver_eq` |
-| 锁 | `lock_acquire`、`lock_release` |
+| 锁 | `lock_acquire`、`lock_release`、`lock_held` |
 | 状态输出 | `status_emit`、`status_is_machine`、`status_state_valid`、`status_version`、`status_extra` |
 | 进程与看门狗 | `proc_start`、`proc_stop`、`proc_is_running`、`proc_watchdog` |
 | 能力查询 | `posix_capable` |
@@ -70,7 +70,7 @@ POSIX 子集只给「设备侧真的用得上」的那一小撮。完整清单�
 
 ## 设备侧的文件、字符串与校验（v1.10.0 起）
 
-主库 184 个公开函数里，**79 个**在 POSIX 子集里同名可用。设备侧脚本现在能做的
+主库 184 个公开函数里，**85 个**在 POSIX 子集里同名可用。设备侧脚本现在能做的
 三件大事：
 
 **幂等地改配置文件**（不用自己写「读—改—写」）：

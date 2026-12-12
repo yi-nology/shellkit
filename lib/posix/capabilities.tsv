@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 81 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 83 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -122,10 +122,10 @@ registry_scan	no	注册表机制依赖 bash 的关联数组
 registry_scan_multi	no	注册表机制依赖 bash 的关联数组
 registry_topo	no	注册表机制依赖 bash 的关联数组
 registry_visible	no	注册表机制依赖 bash 的关联数组
-require_bash	no	POSIX 子集不做 root / 文件存在性这类前置条件检查
+require_bash	no	设备侧跑的是 POSIX sh（busybox ash / dash），本来就没有 bash，不做 bash 版本检查
 require_cmd	yes	POSIX 子集提供同名版本：与主库同一口径（零参数退 2；缺命令退 3 并记 SK_ERRMSG）
-require_file	no	POSIX 子集不做 root / 文件存在性这类前置条件检查
-require_root	no	POSIX 子集不做 root / 文件存在性这类前置条件检查
+require_file	yes	POSIX 子集提供同名版本：与主库同一口径（零参数退 2；任一文件不存在报 Required file not found 退 3）
+require_root	yes	POSIX 子集提供同名版本：与主库同一口径（id -u 为 0 ⇒ 0，否则报 This action must be run as root 退 3）
 retry	yes	POSIX 子集提供同名版本：带退避（SHELLKIT_RETRY_DELAY / _BACKOFF / _MAX_DELAY），退出码 2 与 3 不重试；SHELLKIT_RETRY_ON 非空时只重试名单里的退出码
 retry_classify	no	POSIX 子集提供 retry
 retry_last_class	no	POSIX 子集提供 retry

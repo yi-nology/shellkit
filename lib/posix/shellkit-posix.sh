@@ -2307,6 +2307,30 @@ lock_release() {
   return 0
 }
 
+# require_root —— 必须是 root 运行；否则返回 3（SK_PRECOND）
+require_root() {
+  if [ "$(id -u 2>/dev/null)" = "0" ]; then
+    return 0
+  fi
+  log_error "This action must be run as root"
+  return 3
+}
+
+# require_file PATH... —— 零参数返回 2（SK_USAGE）；有文件不存在返回 3（SK_PRECOND）
+require_file() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: require_file PATH..."
+    return 2
+  fi
+  for _sp_rf in "$@"; do
+    if [ ! -e "$_sp_rf" ]; then
+      log_error "Required file not found: $_sp_rf"
+      return 3
+    fi
+  done
+  return 0
+}
+
 # _sk_posix_lock_cleanup NAME —— 退出时的静默锁清理（对应主库 _sk_lock_cleanup_all）
 #
 # 只删**自己持有**的锁；别人的锁（或空 pid）不碰、也不报错 ——

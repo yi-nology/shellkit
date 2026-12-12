@@ -164,8 +164,8 @@ _reason_for() {
       printf '%s' "设备侧不引入 gettext 依赖（文案固定在脚本里）"
       return 0
       ;;
-    require_root | require_file | require_bash)
-      printf '%s' "POSIX 子集不做 root / 文件存在性这类前置条件检查"
+    require_bash)
+      printf '%s' "设备侧跑的是 POSIX sh（busybox ash / dash），本来就没有 bash，不做 bash 版本检查"
       return 0
       ;;
     str_parse_indices)
@@ -248,7 +248,7 @@ _reason_for() {
       printf '%s' "POSIX 子集提供日志六件套"
       ;;
     error.sh)
-      printf '%s' "POSIX 子集只给 die / fail / require_cmd"
+      printf '%s' "POSIX 子集提供 die / fail / require_cmd / require_root / require_file"
       ;;
     str.sh)
       printf '%s' "POSIX 子集提供 str_trim / str_lower / str_upper / str_repeat / str_contains / str_starts_with / str_ends_with"
@@ -440,6 +440,12 @@ _yes_note_for() {
       ;;
     require_cmd)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（零参数退 2；缺命令退 3 并记 SK_ERRMSG）"
+      ;;
+    require_root)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（id -u 为 0 ⇒ 0，否则报 This action must be run as root 退 3）"
+      ;;
+    require_file)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（零参数退 2；任一文件不存在报 Required file not found 退 3）"
       ;;
     os_release_field | os_distro_id | os_distro_name)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（只认行首 KEY=；前导/末尾引号各自独立剥一个，中间还残留引号则返回空；os_distro_id 转小写；os_distro_name 回退 PRETTY_NAME → NAME）"
