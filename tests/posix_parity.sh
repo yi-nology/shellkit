@@ -451,14 +451,23 @@ _pp_case_net_download_badsum() {
 }
 _pp_case_net_download_noargs() { net_download; }
 _pp_case_net_download_no_tools() {
-  # PATH 里只留基本工具，**不放 curl / wget** ⇒ 走「前置条件不满足」那条路（退 3）。
-  # 用子shell：POSIX 里「赋值前缀 + 函数调用」会留在当前 shell 里 ⇒ PATH 会漏给后面的用例。
-  mkdir -p "$_pp_tmp/notools"
-  for __c in dirname mkdir mktemp mv rm cat; do
-    __p=$(command -v "$__c" 2>/dev/null) && ln -sf "$__p" "$_pp_tmp/notools/$__c"
-  done
+  # 「没有 curl / wget」⇒ 走前置条件不满足（退 3）。
+  # 不能只清空 PATH：**busybox ash 以 standalone 模式跑时，wget 是内置 applet**，
+  # PATH 里什么都不放，command -v wget 照样找到它（CI 的 busybox 解释器对拍实测抓到）。
+  # 在子 shell 里拦截 command -v curl/wget ⇒ dash / busybox ash / bash 三处一致。
   (
-    export PATH="$_pp_tmp/notools"
+    command() {
+      if [ "${1:-}" = "-v" ]; then
+        case "${2:-}" in
+          curl | wget) return 1 ;;
+        esac
+        type "$2"
+        return $?
+      fi
+      # 参数是原样 "$@"（未拼成字符串），仅作非 -v 调用的兜底
+      # shellcheck disable=SC2294
+      eval "$@"
+    }
     net_download "https://example.invalid/x" "$_pp_tmp/nt-dst"
   )
 }
