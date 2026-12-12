@@ -220,7 +220,6 @@ lib/core/fs.sh:fs_atomic_write:6
 lib/core/fs.sh:fs_backup:5
 lib/core/fs.sh:fs_backup:6
 lib/core/fs.sh:fs_backup:7
-lib/core/fs.sh:fs_backup:8
 lib/core/fs.sh:fs_ensure_block:13
 lib/core/fs.sh:fs_ensure_block:6
 lib/core/fs.sh:fs_ensure_block:7
