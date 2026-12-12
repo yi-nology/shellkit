@@ -1791,9 +1791,8 @@ conf_keys() {
   return 0
 }
 
-# ---- 版本比较（纯 POSIX 分段比较）----
-
 _SK_POSIX_CONF=""
+
 # ---- 版本比较（纯 POSIX 分段比较）----
 
 # ver_cmp A B —— -1 / 0 / 1
@@ -2941,6 +2940,184 @@ require_cmd() {
       return 3
     fi
   done
+  return 0
+}
+
+# ---- 发行版与桌面探测（与主库同名同义）----
+
+# os_release_field KEY [FILE] —— 读 os-release 风格文件的字段值
+os_release_field() {
+  if [ "$#" -lt 1 ]; then
+    log_error "Usage: os_release_field KEY [FILE]"
+    return 2
+  fi
+  _sp_orf_key=$1
+  _sp_orf_file=${2:-}
+  if [ -z "$_sp_orf_key" ]; then
+    log_error "Usage: os_release_field KEY [FILE]"
+    return 2
+  fi
+  if [ -z "$_sp_orf_file" ]; then
+    for _sp_orf_f in /etc/os-release /usr/lib/os-release; do
+      if [ -r "$_sp_orf_f" ]; then
+        _sp_orf_file="$_sp_orf_f"
+        break
+      fi
+    done
+  fi
+  if [ -z "$_sp_orf_file" ] || [ ! -r "$_sp_orf_file" ]; then
+    return 0
+  fi
+  # 只认行首的 KEY= 这一种写法；KEY 用 awk 的 -v 传（当字符串，不当代码）
+  _sp_orf_v=$(awk -v k="$_sp_orf_key" 'index($0, k "=") == 1 && !f { print substr($0, length(k) + 2); f = 1 }' "$_sp_orf_file" 2>/dev/null) || _sp_orf_v=""
+  [ -n "$_sp_orf_v" ] || return 0
+  # 剥引号：前导一个、末尾一个，各自独立；剩下的中间若还带引号 => 整体不匹配（返回空）
+  case "$_sp_orf_v" in
+    \"*) _sp_orf_v=${_sp_orf_v#\"} ;;
+    \'*) _sp_orf_v=${_sp_orf_v#\'} ;;
+  esac
+  case "$_sp_orf_v" in
+    *\") _sp_orf_v=${_sp_orf_v%\"} ;;
+    *\') _sp_orf_v=${_sp_orf_v%\'} ;;
+  esac
+  case "$_sp_orf_v" in
+    *\"* | *\'*) _sp_orf_v='' ;;
+  esac
+  printf '%s' "$_sp_orf_v"
+  return 0
+}
+
+# os_distro_id [FILE] —— 小写的发行版 ID
+os_distro_id() {
+  _sp_odid_id=$(os_release_field ID "${1:-}") || _sp_odid_id=""
+  _sp_str_lower "$_sp_odid_id"
+  return 0
+}
+
+# os_distro_name [FILE] —— 发行版显示名（PRETTY_NAME，空则回退 NAME）
+os_distro_name() {
+  _sp_odn_v=$(os_release_field PRETTY_NAME "${1:-}") || _sp_odn_v=""
+  if [ -z "$_sp_odn_v" ]; then
+    _sp_odn_v=$(os_release_field NAME "${1:-}") || _sp_odn_v=""
+  fi
+  printf '%s' "$_sp_odn_v"
+  return 0
+}
+
+# _sp_os_pkg_family —— 按包管理器实测发行版族；没有支持的包管理器返回 1
+_sp_os_pkg_family() {
+  for _sp_opf_m in apt-get dnf yum zypper pacman apk; do
+    command -v "$_sp_opf_m" >/dev/null 2>&1 || continue
+    case "$_sp_opf_m" in
+      apt-get) printf '%s' 'debian' ;;
+      dnf | yum) printf '%s' 'rhel' ;;
+      zypper) printf '%s' 'suse' ;;
+      pacman) printf '%s' 'arch' ;;
+      apk) printf '%s' 'alpine' ;;
+    esac
+    return 0
+  done
+  return 1
+}
+
+# os_distro_family [FILE] —— 发行版族：debian|rhel|suse|arch|alpine|unknown
+# 判定顺序：包管理器实测（仅主机模式） -> ID_LIKE 词表 -> ID 词表
+os_distro_family() {
+  _sp_odf_file=${1:-}
+  if [ -z "$_sp_odf_file" ]; then
+    _sp_odf_fam=$(_sp_os_pkg_family) || _sp_odf_fam=""
+    if [ -n "$_sp_odf_fam" ]; then
+      printf '%s' "$_sp_odf_fam"
+      return 0
+    fi
+  fi
+  # 族判定 ②：ID_LIKE 词表（麒麟靠它区分服务器版 / 桌面版）
+  _sp_odf_like=$(_sp_str_lower "$(os_release_field ID_LIKE "$_sp_odf_file")") || _sp_odf_like=""
+  case "$_sp_odf_like" in
+    *debian* | *ubuntu* | *mint*)
+      printf '%s' 'debian'
+      return 0
+      ;;
+    *rhel* | *fedora* | *centos* | *euler* | *anolis* | *amzn*)
+      printf '%s' 'rhel'
+      return 0
+      ;;
+    *suse*)
+      printf '%s' 'suse'
+      return 0
+      ;;
+    *arch* | *manjaro*)
+      printf '%s' 'arch'
+      return 0
+      ;;
+    *alpine*)
+      printf '%s' 'alpine'
+      return 0
+      ;;
+  esac
+  # 族判定 ③：ID 词表兜底。kylin 刻意不入表 —— 服务器版基于 RHEL 系、桌面版基于 Ubuntu 系，
+  # 硬编码任何一个族都会误判一半场景，交由 ①实测 / ②ID_LIKE 决定
+  _sp_odf_id=$(_sp_str_lower "$(os_release_field ID "$_sp_odf_file")") || _sp_odf_id=""
+  case "$_sp_odf_id" in
+    debian | ubuntu | deepin | openkylin | uos | linuxmint | kali)
+      printf '%s' 'debian'
+      return 0
+      ;;
+    centos | rhel | rocky | almalinux | fedora | amzn | ol | openeuler | anolis)
+      printf '%s' 'rhel'
+      return 0
+      ;;
+    opensuse* | sles)
+      printf '%s' 'suse'
+      return 0
+      ;;
+    arch | manjaro)
+      printf '%s' 'arch'
+      return 0
+      ;;
+    alpine)
+      printf '%s' 'alpine'
+      return 0
+      ;;
+  esac
+  printf '%s' 'unknown'
+  return 0
+}
+
+# os_desktop_env —— 桌面环境：ukui|dde|gnome|kde|xfce|mate|cinnamon|lxqt|budgie|none
+# 与主库同一口径：所有线索拼成一个串，再按桌面类型优先级匹配（ukui > dde > kde > gnome > ...）
+os_desktop_env() {
+  _sp_ode_clues=''
+  for _sp_ode_v in "${XDG_CURRENT_DESKTOP:-}" "${XDG_SESSION_DESKTOP:-}" "${DESKTOP_SESSION:-}"; do
+    [ -n "$_sp_ode_v" ] || continue
+    _sp_ode_clues="$_sp_ode_clues $(_sp_str_lower "$_sp_ode_v")"
+  done
+  for _sp_ode_b in ukui-session kwin_x11 startdde dde-desktop gnome-session gnome-shell \
+    plasmashell startplasma-x11 xfce4-session mate-session cinnamon-session lxsession; do
+    command -v "$_sp_ode_b" >/dev/null 2>&1 || continue
+    _sp_ode_clues="$_sp_ode_clues $_sp_ode_b"
+  done
+  case "$_sp_ode_clues" in
+    *ukui*) printf '%s' 'ukui' ;;
+    *dde* | *deepin*) printf '%s' 'dde' ;;
+    *plasma* | *kde*) printf '%s' 'kde' ;;
+    *gnome*) printf '%s' 'gnome' ;;
+    *xfce*) printf '%s' 'xfce' ;;
+    *mate*) printf '%s' 'mate' ;;
+    *cinnamon*) printf '%s' 'cinnamon' ;;
+    *lxqt* | *lxsession*) printf '%s' 'lxqt' ;;
+    *budgie*) printf '%s' 'budgie' ;;
+    *) printf '%s' 'none' ;;
+  esac
+  return 0
+}
+
+# os_is_desktop —— 当前是否在桌面环境
+os_is_desktop() {
+  _sp_oid_env=$(os_desktop_env) || _sp_oid_env='none'
+  if [ -z "$_sp_oid_env" ] || [ "$_sp_oid_env" = 'none' ]; then
+    return 1
+  fi
   return 0
 }
 

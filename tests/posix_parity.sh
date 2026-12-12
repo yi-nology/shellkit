@@ -689,6 +689,59 @@ _pp_case_conf_init_strict_warn() {
   conf_get GOOD
 }
 
+# ---- os：os-release 解析 / 发行版族 / 桌面环境 ----
+_pp_case_os_release_quoted() {
+  cat >"$_pp_tmp/os1" <<'EOF'
+ID="Ubuntu"
+ID_LIKE=debian
+PRETTY_NAME="Ubuntu 24.04 LTS"
+EOF
+  os_release_field ID "$_pp_tmp/os1"
+  os_release_field PRETTY_NAME "$_pp_tmp/os1"
+  os_release_field NAME "$_pp_tmp/os1"
+}
+_pp_case_os_release_inner_quote() {
+  printf 'X="a\"b"\n' >"$_pp_tmp/os2"
+  os_release_field X "$_pp_tmp/os2"
+}
+_pp_case_os_release_missing_file() { os_release_field ID "$_pp_tmp/no-such-os-release"; }
+_pp_case_os_release_noargs() { os_release_field; }
+_pp_case_os_distro_id_upper() {
+  printf 'ID=OpenEuler\n' >"$_pp_tmp/os3"
+  os_distro_id "$_pp_tmp/os3"
+}
+_pp_case_os_distro_name_fallback() {
+  printf 'ID=kylin\nNAME=Kylin Linux\n' >"$_pp_tmp/os4"
+  os_distro_name "$_pp_tmp/os4"
+}
+_pp_case_os_distro_family_debian() {
+  printf 'ID=kylin\nID_LIKE="ubuntu debian"\n' >"$_pp_tmp/os5"
+  os_distro_family "$_pp_tmp/os5"
+}
+_pp_case_os_distro_family_rhel() {
+  printf 'ID=openEuler\n' >"$_pp_tmp/os6"
+  os_distro_family "$_pp_tmp/os6"
+}
+_pp_case_os_distro_family_kylin_unknown() {
+  printf 'ID=kylin\n' >"$_pp_tmp/os7"
+  os_distro_family "$_pp_tmp/os7"
+}
+_pp_case_os_desktop_env_none() {
+  (
+    unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION
+    os_desktop_env
+    os_is_desktop
+  )
+}
+_pp_case_os_desktop_env_priority() {
+  (
+    XDG_CURRENT_DESKTOP="GNOME:UKUI"
+    export XDG_CURRENT_DESKTOP
+    os_desktop_env
+    os_is_desktop
+  )
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -734,6 +787,10 @@ for _pp_name in \
   conf_has_present conf_has_missing conf_has_bad_key conf_get_any_env conf_get_any_digit \
   conf_load_dotenv conf_load_dotenv_missing conf_source conf_disable conf_unset \
   conf_keys conf_layer_multi conf_set_after_load conf_set_export conf_unset_export conf_set_quoted \
-  conf_set_trailing_space conf_set_duplicate conf_env_shape conf_init_strict_warn; do
+  conf_set_trailing_space conf_set_duplicate conf_env_shape conf_init_strict_warn \
+  os_release_quoted os_release_inner_quote os_release_missing_file os_release_noargs \
+  os_distro_id_upper os_distro_name_fallback \
+  os_distro_family_debian os_distro_family_rhel os_distro_family_kylin_unknown \
+  os_desktop_env_none os_desktop_env_priority; do
   _pp_run "$_pp_name"
 done

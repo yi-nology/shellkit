@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 68 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 74 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -84,12 +84,12 @@ net_verify	yes	POSIX 子集提供同名版本：与主库同一口径（期望�
 net_wait_http	no	POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测
 net_wait_port	no	POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测
 os_arch	yes	POSIX 子集提供同名版本：与主库同一口径（linux|darwin|other、x86_64|aarch64|other；主库装载时用 $OSTYPE 零 fork，设备侧装载时 fork 一次 uname）
-os_desktop_env	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
-os_distro_family	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
-os_distro_id	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
-os_distro_name	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
+os_desktop_env	yes	POSIX 子集提供同名版本：与主库同一口径（XDG_CURRENT_DESKTOP / XDG_SESSION_DESKTOP / DESKTOP_SESSION + 会话二进制线索；优先级 ukui > dde > kde > gnome > xfce > mate > cinnamon > lxqt > budgie；无线索输出 none / 退 1）
+os_distro_family	yes	POSIX 子集提供同名版本：与主库同一口径（主机模式先按包管理器实测 apt-get > dnf > yum > zypper > pacman > apk；给了 FILE 只看文件：ID_LIKE 词表 → ID 词表；kylin 无 ID_LIKE 时判 unknown）
+os_distro_id	yes	POSIX 子集提供同名版本：与主库同一口径（只认行首 KEY=；前导/末尾引号各自独立剥一个，中间还残留引号则返回空；os_distro_id 转小写；os_distro_name 回退 PRETTY_NAME → NAME）
+os_distro_name	yes	POSIX 子集提供同名版本：与主库同一口径（只认行首 KEY=；前导/末尾引号各自独立剥一个，中间还残留引号则返回空；os_distro_id 转小写；os_distro_name 回退 PRETTY_NAME → NAME）
 os_has_cmd	yes	POSIX 子集提供同名版本：与主库同一口径（零参数退 2；任一命令缺失退 1）
-os_is_desktop	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
+os_is_desktop	yes	POSIX 子集提供同名版本：与主库同一口径（XDG_CURRENT_DESKTOP / XDG_SESSION_DESKTOP / DESKTOP_SESSION + 会话二进制线索；优先级 ukui > dde > kde > gnome > xfce > mate > cinnamon > lxqt > budgie；无线索输出 none / 退 1）
 os_is_root	yes	POSIX 子集提供同名版本：与主库同一口径（id -u 为 0 ⇒ 0，否则 1）
 os_md5	no	哈希由子集里的 net_sha256 提供，不重复开第二个入口
 os_name	yes	POSIX 子集提供同名版本：与主库同一口径（linux|darwin|other、x86_64|aarch64|other；主库装载时用 $OSTYPE 零 fork，设备侧装载时 fork 一次 uname）
@@ -101,7 +101,7 @@ os_pkg_manager_full	no	设备侧没有包管理器，也不该动系统包
 os_pkg_remove_root	no	设备侧没有包管理器，也不该动系统包
 os_pkg_update	no	设备侧没有包管理器，也不该动系统包
 os_pkg_update_root	no	设备侧没有包管理器，也不该动系统包
-os_release_field	no	POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集
+os_release_field	yes	POSIX 子集提供同名版本：与主库同一口径（只认行首 KEY=；前导/末尾引号各自独立剥一个，中间还残留引号则返回空；os_distro_id 转小写；os_distro_name 回退 PRETTY_NAME → NAME）
 os_sed_i	no	原地改文件不进子集：设备侧改系统文件应当显式、可审
 os_sha256	no	哈希由子集里的 net_sha256 提供，不重复开第二个入口
 os_sudo_ready	no	设备侧没有包管理器，也不该动系统包

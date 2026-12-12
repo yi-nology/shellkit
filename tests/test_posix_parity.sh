@@ -184,6 +184,17 @@ conf_set_trailing_space	0
 conf_set_duplicate	0
 conf_env_shape	0
 conf_init_strict_warn	0
+os_release_quoted	0
+os_release_inner_quote	0
+os_release_missing_file	0
+os_release_noargs	2
+os_distro_id_upper	0
+os_distro_name_fallback	0
+os_distro_family_debian	0
+os_distro_family_rhel	0
+os_distro_family_kylin_unknown	0
+os_desktop_env_none	1
+os_desktop_env_priority	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

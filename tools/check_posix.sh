@@ -284,7 +284,7 @@ _reason_for() {
       printf '%s' "命令执行层依赖 bash 的上下文栈与脱敏规则"
       ;;
     os.sh)
-      printf '%s' "POSIX 子集只给 os_name / os_arch / os_is_root / os_has_cmd（平台感知与命令前置检查）；系统包、桌面与发行版探测不进子集"
+      printf '%s' "POSIX 子集提供 os_name / os_arch / os_is_root / os_has_cmd / os_release_field / os_distro_id / os_distro_name / os_distro_family / os_desktop_env / os_is_desktop；系统包安装与提权操作不进子集"
       ;;
     svc.sh)
       printf '%s' "systemd / launchd 的服务单元在设备侧不存在"
@@ -440,6 +440,15 @@ _yes_note_for() {
       ;;
     require_cmd)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（零参数退 2；缺命令退 3 并记 SK_ERRMSG）"
+      ;;
+    os_release_field | os_distro_id | os_distro_name)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（只认行首 KEY=；前导/末尾引号各自独立剥一个，中间还残留引号则返回空；os_distro_id 转小写；os_distro_name 回退 PRETTY_NAME → NAME）"
+      ;;
+    os_distro_family)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（主机模式先按包管理器实测 apt-get > dnf > yum > zypper > pacman > apk；给了 FILE 只看文件：ID_LIKE 词表 → ID 词表；kylin 无 ID_LIKE 时判 unknown）"
+      ;;
+    os_desktop_env | os_is_desktop)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（XDG_CURRENT_DESKTOP / XDG_SESSION_DESKTOP / DESKTOP_SESSION + 会话二进制线索；优先级 ukui > dde > kde > gnome > xfce > mate > cinnamon > lxqt > budgie；无线索输出 none / 退 1）"
       ;;
   esac
   return 0

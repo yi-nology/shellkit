@@ -861,6 +861,39 @@ if ! conf_has L_A || conf_has L_B || ! conf_has L_C; then
   smoke_fail "deleting L_B from the config layer must leave L_A and L_C"
 fi
 
+# ---------------------------------------------------------------------------
+# os 组：os-release 解析 / 发行版族 / 桌面环境（设备侧绝对期望）
+# ---------------------------------------------------------------------------
+OST="$TMP/os"
+mkdir -p "$OST"
+cat >"$OST/os-release" <<'EOF'
+ID="OpenEuler"
+ID_LIKE="rhel fedora"
+PRETTY_NAME="openEuler 24.03"
+EOF
+if [ "$(os_release_field PRETTY_NAME "$OST/os-release")" != "openEuler 24.03" ]; then
+  smoke_fail "os_release_field must strip the outer quotes"
+fi
+if [ "$(os_distro_id "$OST/os-release")" != "openeuler" ]; then
+  smoke_fail "os_distro_id must lower the ID"
+fi
+if [ "$(os_distro_family "$OST/os-release")" != "rhel" ]; then
+  smoke_fail "os_distro_family must map openEuler to rhel"
+fi
+printf 'ID=kylin\n' >"$OST/kylin"
+if [ "$(os_distro_family "$OST/kylin")" != "unknown" ]; then
+  smoke_fail "os_distro_family must not guess kylin without ID_LIKE or a package manager"
+fi
+(
+  unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION
+  if os_is_desktop; then
+    exit 1
+  fi
+  if [ "$(os_desktop_env)" != "none" ]; then
+    exit 1
+  fi
+) || smoke_fail "os_is_desktop must be false when no desktop clues exist"
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true
