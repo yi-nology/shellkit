@@ -530,7 +530,7 @@ push 失败（容器无 GitHub 凭据）⇒ 提交与 tag 留在本地、由本�
 - `test_posix_reasons.sh` 的变异自证原来改 `os.sh` 的 `no` 兜底理由；`os_distro_id` 升 `yes` 后那条路够不到了 ⇒
   改打 `os_sha256` 的理由（去掉 `net_sha256` 指向），并把 `os_distro_id` 纳入「必须是 yes」断言。
 
-**下一批候选**：`cli` / `run` / `git` / `archive` 等剩余 105 个 `no` 函数里，优先评估设备侧部署真正会用到的
+**下一批候选**：`cli` / `run` / `git` / `archive` 等剩余 105 个主库公开函数（清单共 107 个 `no` 条目，含 `_t` / `_tn`）里，优先评估设备侧部署真正会用到的
 `run`（命令执行与脱敏）、`archive_extract` / `archive_list`（离线包解包）与 `require_file` / `require_root`。
 
 ### v1.11.0 —— 设备侧深度对齐第二批（已发布 2026-12-12）
