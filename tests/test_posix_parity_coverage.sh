@@ -66,9 +66,26 @@ fi
 
 # _mutate NAME AWK_PROGRAM —— 按表达式改坏 POSIX 侧，产出变异库
 _mutate() {
-  awk "$2" "$POSIX_LIB" >"$d/$1.sh"
+  # awk 程序本身写错时会产出**截断文件** ⇒ 文件当然和原文件不同、跑起来也当然
+  # 不一样 ⇒ 会被误记成「变异被抓到」（假阳性）。所以必须两道都过：
+  # ① awk 退出码为 0；② 变异后的文件仍是合法 shell 语法（sh -n 通过）。
+  if ! awk "$2" "$POSIX_LIB" >"$d/$1.sh" 2>"$d/$1.awkerr"; then
+    _fail "变异 $1 的 awk 程序报错：$(cat "$d/$1.awkerr")"
+    return 1
+  fi
   if cmp -s "$POSIX_LIB" "$d/$1.sh"; then
     _fail "变异 $1 没落到源码上 —— 判据自己坏了"
+    return 1
+  fi
+  if ! sh -n "$d/$1.sh" 2>"$d/$1.sherr"; then
+    _fail "变异 $1 产出的文件不是合法 shell 语法：$(cat "$d/$1.sherr")"
+    return 1
+  fi
+  # ③ 改动面必须小（≤ 20 行）：awk 漏写默认 print 会把未命中行丢掉 ⇒
+  # 文件变短几千行、语义全变 ⇒ 那是「假变异」。单点变异最多动几行。
+  __changed=$(diff "$POSIX_LIB" "$d/$1.sh" | grep -c '^[<>]' || true)
+  if [ "$__changed" -gt 20 ]; then
+    _fail "变异 $1 改动了 $__changed 行（> 20）—— awk 程序丢了行或匹配范围失控"
     return 1
   fi
   return 0
@@ -85,37 +102,31 @@ _must_be_caught() {
 }
 
 # M1：str_lower 的 tr 方向反了
-_m1='index($0, "_sp_sl_n") && index($0, "tr ") {
-  gsub(/\[:upper:\]/, "@U@")
-  gsub(/\[:lower:\]/, "@L@")
-  gsub(/@U@/, "[:lower:]")
-  gsub(/@L@/, "[:upper:]")
-}'
+_m1='{ if ($0 ~ /^_sp_str_lower\(\)/) insl=1; if (insl && index($0, "tr ") && index($0, "upper")) { gsub(/\[:upper:\]/, "@U@"); gsub(/\[:lower:\]/, "@L@"); gsub(/@U@/, "[:lower:]"); gsub(/@L@/, "[:upper:]") } print }'
 # M2：fs_atomic_write 不 chmod（权限不再是 MODE）
-_m2='index($0, "chmod") && index($0, "_sp_aw_mode") { print "  :"; next }'
+_m2='{ if (index($0, "chmod") && index($0, "_sp_aw_mode")) print "  :"; else print }'
 # M3：validate_ip 的段集合放宽（接受前导零）
-_m3='index($0, "25[0-5]") { gsub(/\\[1-9\\]\\[0-9\\]/, "[0-9][0-9]") }'
+_m3='{ if (index($0, "0 | [1-9] | [1-9][0-9]")) gsub(/\[1-9\]\[0-9\]/, "[0-9][0-9]"); print }'
 # M4：str_repeat 的计数写死为 1
-_m4='index($0, "-lt") && index($0, "_sp_sr_count") {
-  gsub(/-lt "\$_sp_sr_count"/, "-lt 1")
-}'
+_m4='{ if (index($0, "-lt") && index($0, "_sp_sr_count")) gsub(/-lt "\$_sp_sr_count"/, "-lt 1"); print }'
+# M5：配置层删除的平移起点写死为 0
+_m5='{ if (index($0, "_sp_cldel_j=$_sp_cldel_i")) sub(/=\$_sp_cldel_i/, "=0"); print }'
+# M6：conf_set 写完不同步配置层
+_m6='{ if (index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"")) print "    :"; else print }'
+# M7：validate_version 把 + 也放进后缀字符集（主库只允许 + 在首字符 ⇒ 1.2.3-rc.1+build 被误放行）
+_m7='{ if (index($0, "[!0-9A-Za-z.-]")) sub(/\[!0-9A-Za-z\.\-\]/, "[!0-9A-Za-z.+-]"); print }'
+# M8：fs_backup 轮转时不排除原子写的 .tmp.?????? 临时文件 ⇒ 临时文件顶掉真备份
+_m8='{ if (index($0, "*.tmp.??????) continue ;;")) sub(/continue/, ":"); print }'
+# M9：lock_release 不校验锁名 ⇒ ../evil 可拼出锁目录之外的路径
+_m9='{ if ($0 ~ /^lock_release\(\)/) inrel=1; if (inrel && $0 ~ /^  case/) skip=1; if (skip && $0 ~ /^  esac/) { print "  :"; skip=0; inrel=0; next } if (!skip) print }'
+# M10：lock_acquire 被别人占用时退 1（主库退 3 = SK_PRECOND）
+_m10='{ if (index($0, "another instance is running:") && index($0, "_sp_lk_path")) { print; getline; if ($0 ~ /return 3/) sub(/return 3/, "return 1"); print; next } print }'
+# M11：trap_pop 弹掉的是最早一条而不是最近一条 ⇒ LIFO 语义反了
+_m11='{ if ($0 ~ /^trap_pop\(\)/) inpop=1; if (inpop && index($0, "2,$p")) { print "      :"; inpop=0; next } print }'
 
 _mutate m1 "$_m1" && _must_be_caught m1
 _mutate m2 "$_m2" && _must_be_caught m2
 _mutate m3 "$_m3" && _must_be_caught m3
-# M5：配置层删除的平移起点写死为 0
-_m5='index($0, "_sp_cldel_j=$_sp_cldel_i") { sub(/=\$_sp_cldel_i/, "=0") }'
-# M7：validate_version 把 + 也放进后缀字符集（主库只允许 + 在首字符 ⇒ 1.2.3-rc.1+build 被误放行）
-_m7='index($0, "*\[!0-9A-Za-z.-\]*") { sub(/0-9A-Za-z\.\-\]/, "0-9A-Za-z.+-]") }'
-# M8：fs_backup 轮转时不排除原子写的 .tmp.?????? 临时文件 ⇒ 临时文件顶掉真备份
-_m8='index($0, "*.tmp.??????) continue ;;") { print "      : ;;"; next }'
-# M9：lock_release 不校验锁名 ⇒ ../evil 可拼出锁目录之外的路径
-_m9='$0 ~ /^lock_release\(\)/ { inrel=1 } inrel && /case/ { skip=1 } skip && /esac/ { print "  :"; skip=0; next } !skip'
-# M10：lock_acquire 被别人占用时退 1（主库退 3 = SK_PRECOND）
-_m10='index($0, "another instance is running:") && index($0, "_sp_lk_path") { getline; if ($0 ~ /return 3/) sub(/return 3/, "return 1"); print; next }'
-# M6：conf_set 写完不同步配置层
-_m6='index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"") { print "    :"; next }'
-
 _mutate m4 "$_m4" && _must_be_caught m4
 _mutate m5 "$_m5" && _must_be_caught m5
 _mutate m6 "$_m6" && _must_be_caught m6
@@ -123,6 +134,7 @@ _mutate m7 "$_m7" && _must_be_caught m7
 _mutate m8 "$_m8" && _must_be_caught m8
 _mutate m9 "$_m9" && _must_be_caught m9
 _mutate m10 "$_m10" && _must_be_caught m10
+_mutate m11 "$_m11" && _must_be_caught m11
 
 __yes_count=$(awk -F'\t' '$2=="yes"' "$CAP" | wc -l | tr -d ' ')
-echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；十处变异自证全部变红"
+echo "OK: 能力清单里 $__yes_count 个 yes 函数都有判据；十一处变异自证全部变红"

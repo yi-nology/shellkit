@@ -981,6 +981,41 @@ if lock_held demo >/dev/null 2>&1; then
   smoke_fail "lock_held must return 1 after release"
 fi
 
+# ---- 清理栈管理：LIFO / pop / list / 失败不中断 ----
+# 前面的用例已在清理栈里登记过条目 ⇒ 先保存并清空，测完再恢复
+_saved_trap_cmds=$_SK_POSIX_TRAP_CMDS
+_saved_trap_n=$_SK_POSIX_TRAP_N
+_SK_POSIX_TRAP_CMDS=""
+_SK_POSIX_TRAP_N=0
+(
+  trap_push 'printf "one\n"'
+  trap_push 'printf "two\n"'
+  trap_push 'printf "three\n"'
+  trap_pop
+  trap_cleanup
+) >"$TMP/trap_out" 2>/dev/null
+if [ "$(cat "$TMP/trap_out")" != "$(printf "two\none")" ]; then
+  smoke_fail "trap_pop + trap_cleanup must drop the newest action and run LIFO"
+fi
+(
+  trap_push 'echo a'
+  trap_push 'echo b'
+  trap_list
+) >"$TMP/trap_list" 2>/dev/null
+if [ "$(cat "$TMP/trap_list")" != "$(printf "0 echo a\n1 echo b")" ]; then
+  smoke_fail "trap_list must print 0-based registration order"
+fi
+(
+  trap_push 'echo survived'
+  trap_push 'false'
+  trap_cleanup
+) >"$TMP/trap_surv" 2>/dev/null
+if [ "$(cat "$TMP/trap_surv")" != "survived" ]; then
+  smoke_fail "trap_cleanup must continue after a failing step"
+fi
+_SK_POSIX_TRAP_CMDS=$_saved_trap_cmds
+_SK_POSIX_TRAP_N=$_saved_trap_n
+
 # ---- 清理 ----
 # 僵尸的那个「不回收」的父亲到这里才杀：僵尸必须活到变异自证跑完。
 kill "$ZPARENT" 2>/dev/null || true

@@ -8,7 +8,7 @@
 # 「装上就挂」，而现场装不了 shellkit 补救。
 # 运行时也能问：posix_capable 函数名
 #
-# 主库的公开函数一共 184 个，POSIX 子集提供其中 78 个。
+# 主库的公开函数一共 184 个，POSIX 子集提供其中 81 个。
 # 另有 2 个是仅 POSIX 子集专有的（主库没有这个函数）。
 #
 # 函数名	POSIX 子集	原因
@@ -174,10 +174,10 @@ svc_reload	no	systemd / launchd 的服务单元在设备侧不存在
 svc_restart	no	systemd / launchd 的服务单元在设备侧不存在
 svc_start	no	systemd / launchd 的服务单元在设备侧不存在
 svc_stop	no	systemd / launchd 的服务单元在设备侧不存在
-trap_cleanup	no	POSIX 子集只做「退出时执行」，没有清理栈管理接口
+trap_cleanup	yes	POSIX 子集提供同名版本：与主库同一口径（LIFO：最近登记的先执行；trap_pop 丢弃最近一条不执行；trap_list 按登记顺序输出 0 起始编号；trap_cleanup 幂等、单步失败告警不中断其余、防重入）。限制：清理栈不按子 shell 层隔离（同 trap_push）
 trap_install	yes	POSIX 子集提供同名版本：与主库同一口径（trap_push 登记**整条命令含参数**、缺参数报错退 2；trap_install 不链调用方的 EXIT handler）；**清理栈不按层隔离**（POSIX sh 没有可靠的子 shell 判定 ⇒ 父进程登记的清理条目在子 shell 退出时仍会被执行）
-trap_list	no	POSIX 子集只做「退出时执行」，没有清理栈管理接口
-trap_pop	no	POSIX 子集只做「退出时执行」，没有清理栈管理接口
+trap_list	yes	POSIX 子集提供同名版本：与主库同一口径（LIFO：最近登记的先执行；trap_pop 丢弃最近一条不执行；trap_list 按登记顺序输出 0 起始编号；trap_cleanup 幂等、单步失败告警不中断其余、防重入）。限制：清理栈不按子 shell 层隔离（同 trap_push）
+trap_pop	yes	POSIX 子集提供同名版本：与主库同一口径（LIFO：最近登记的先执行；trap_pop 丢弃最近一条不执行；trap_list 按登记顺序输出 0 起始编号；trap_cleanup 幂等、单步失败告警不中断其余、防重入）。限制：清理栈不按子 shell 层隔离（同 trap_push）
 trap_push	yes	POSIX 子集提供同名版本：与主库同一口径（trap_push 登记**整条命令含参数**、缺参数报错退 2；trap_install 不链调用方的 EXIT handler）；**清理栈不按层隔离**（POSIX sh 没有可靠的子 shell 判定 ⇒ 父进程登记的清理条目在子 shell 退出时仍会被执行）
 validate_abs_path	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）
 validate_enum	yes	POSIX 子集提供同名版本：与主库同一口径（通过返回 0；失败返回 1 并把原因写进 SK_VALIDATE_ERR；消息逐字对齐主库英文原文）

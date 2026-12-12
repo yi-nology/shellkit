@@ -164,54 +164,99 @@ die() {
 # ---- 清理栈 ----
 
 _SK_POSIX_TRAP_CMDS=""
+_SK_POSIX_TRAP_N=0
 
 # trap_push COMMAND [ARG...] —— 登记一条退出时要执行的命令（后进先出）
 #
-# 与主库同一口径：存**整条命令**（主库存 "$*"）。曾只存 "$1" ⇒
-# `trap_push rm -rf /tmp/x` 只登记了 "rm"，参数全丢 ⇒ 退出时执行的是错的命令。
+# 与主库同一口径：存**整条命令**（主库存 "$*"）；栈顶是**最近登记**的那条。
 trap_push() {
-  if [ "$#" -lt 1 ] || [ -z "$1" ]; then
+  if [ "$#" -lt 1 ]; then
     log_error "trap_push requires a command"
     return 2
   fi
-  _SK_POSIX_TRAP_CMDS="$*
+  if [ "$_SK_POSIX_TRAP_N" -eq 0 ]; then
+    _SK_POSIX_TRAP_CMDS="$*"
+  else
+    _SK_POSIX_TRAP_CMDS="$*
 $_SK_POSIX_TRAP_CMDS"
+  fi
+  _SK_POSIX_TRAP_N=$((_SK_POSIX_TRAP_N + 1))
   return 0
 }
 
-# _sk_posix_trap_forget COMMAND —— 从清理栈里摘掉一条命令
-#
-# 为什么需要：清理栈是「后进先出」的字符串拼接，**没有摘除能力**。
-# 于是「手动释放了锁」这件事没法告诉清理栈 ⇒ 退出时清理栈照样会跑
-# 那条 release ⇒ 而此时锁可能已经被**别人**拿到了 ⇒ 清理栈把别人持有的
-# 锁删掉 ⇒ 互斥静默失效（#171）。
-#
-# 只摘除**整行完全相同**的那一条；栈里可能有同名命令的多次登记，
-# 摘一次对应一次释放。
+# trap_pop —— 丢弃最近注册的一个动作（不执行）
+trap_pop() {
+  if [ "$_SK_POSIX_TRAP_N" -gt 0 ]; then
+    _SK_POSIX_TRAP_N=$((_SK_POSIX_TRAP_N - 1))
+    if [ "$_SK_POSIX_TRAP_N" -eq 0 ]; then
+      _SK_POSIX_TRAP_CMDS=""
+    else
+      _SK_POSIX_TRAP_CMDS=$(printf '%s\n' "$_SK_POSIX_TRAP_CMDS" | sed -n '2,$p')
+    fi
+  fi
+  return 0
+}
+
+# trap_list —— 逐行输出已注册的动作（调试用；0 是最早登记的那条，与主库一致）
+trap_list() {
+  if [ "$_SK_POSIX_TRAP_N" -gt 0 ]; then
+    printf '%s\n' "$_SK_POSIX_TRAP_CMDS" |
+      awk '{ lines[NR] = $0 } END { for (i = NR; i >= 1; i--) printf "%d %s\n", NR - i, lines[i] }'
+  fi
+  return 0
+}
+
+# trap_cleanup —— 逆序（最近登记的先跑）执行全部清理动作；幂等；单个失败不中断其余
+trap_cleanup() {
+  if [ "${_SK_POSIX_TRAP_RUNNING:-0}" = "1" ]; then
+    return 0
+  fi
+  _SK_POSIX_TRAP_RUNNING=1
+  while [ "$_SK_POSIX_TRAP_N" -gt 0 ]; do
+    _sp_tc_cmd=$(printf '%s\n' "$_SK_POSIX_TRAP_CMDS" | sed -n '1p')
+    _SK_POSIX_TRAP_N=$((_SK_POSIX_TRAP_N - 1))
+    if [ "$_SK_POSIX_TRAP_N" -eq 0 ]; then
+      _SK_POSIX_TRAP_CMDS=""
+    else
+      _SK_POSIX_TRAP_CMDS=$(printf '%s\n' "$_SK_POSIX_TRAP_CMDS" | sed -n '2,$p')
+    fi
+    if [ -n "$_sp_tc_cmd" ]; then
+      if ! eval "$_sp_tc_cmd"; then
+        log_warn "cleanup step failed: $_sp_tc_cmd"
+      fi
+    fi
+  done
+  _SK_POSIX_TRAP_RUNNING=0
+  return 0
+}
+
+# _sk_posix_trap_forget COMMAND —— 从清理栈里摘掉一条命令（只摘整行完全相同的第一条）
 _sk_posix_trap_forget() {
   if [ "$#" -lt 1 ] || [ -z "$1" ]; then
     return 2
   fi
   _sp_tf_target=$1
   _sp_tf_kept=""
+  _sp_tf_kn=0
+  _sp_tf_removed=0
   _sp_tf_rest=$_SK_POSIX_TRAP_CMDS
-  while [ -n "$_sp_tf_rest" ]; do
+  while [ "$_sp_tf_kn" -lt "$_SK_POSIX_TRAP_N" ]; do
     _sp_tf_line=$(printf '%s\n' "$_sp_tf_rest" | sed -n '1p')
-    if [ "$_sp_tf_line" = "$_sp_tf_rest" ]; then
-      _sp_tf_rest=""
+    _sp_tf_rest=$(printf '%s\n' "$_sp_tf_rest" | sed -n '2,$p')
+    if [ "$_sp_tf_removed" -eq 0 ] && [ "$_sp_tf_line" = "$_sp_tf_target" ]; then
+      _sp_tf_removed=1
+      continue
+    fi
+    if [ "$_sp_tf_kn" -eq 0 ]; then
+      _sp_tf_kept=$_sp_tf_line
     else
-      _sp_tf_rest=$(printf '%s\n' "$_sp_tf_rest" | sed -n '2,$p')
-    fi
-    if [ "$_sp_tf_line" != "$_sp_tf_target" ]; then
-      if [ -z "$_sp_tf_kept" ]; then
-        _sp_tf_kept=$_sp_tf_line
-      else
-        _sp_tf_kept="$_sp_tf_kept
+      _sp_tf_kept="$_sp_tf_kept
 $_sp_tf_line"
-      fi
     fi
+    _sp_tf_kn=$((_sp_tf_kn + 1))
   done
   _SK_POSIX_TRAP_CMDS=$_sp_tf_kept
+  _SK_POSIX_TRAP_N=$_sp_tf_kn
   return 0
 }
 
@@ -219,9 +264,7 @@ $_sp_tf_line"
 _sk_posix_trap_run() {
   _sp_trap_status=$?
   trap - 0 1 2 15
-  if [ -n "$_SK_POSIX_TRAP_CMDS" ]; then
-    eval "$_SK_POSIX_TRAP_CMDS"
-  fi
+  trap_cleanup
   exit "$_sp_trap_status"
 }
 

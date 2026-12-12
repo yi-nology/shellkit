@@ -349,6 +349,7 @@ _pp_case_validate_ip_bad() {
 }
 _pp_case_validate_ip_leading_zero() {
   validate_ip "010.1.1.1"
+  validate_ip "01.1.1.1"
   printf 'rc=%s err=[%s]\n' "$?" "$SK_VALIDATE_ERR"
 }
 _pp_case_validate_abs_path_ok() {
@@ -637,6 +638,7 @@ _pp_case_conf_layer_multi() {
 _pp_case_conf_set_after_load() {
   _pp_conf_reset
   printf 'A=1\n' >"$_pp_tmp/csl.env"
+  conf_init "$_pp_tmp/csl.env"
   conf_load_dotenv "$_pp_tmp/csl.env"
   conf_set A 2
   conf_get A
@@ -856,6 +858,44 @@ _pp_case_lock_release_empty_pid() {
   return "$_pp_rc"
 }
 
+# ---- 清理栈管理：LIFO / pop / list / cleanup 幂等与容错 ----
+_pp_case_trap_pop_lifo() {
+  trap_push 'echo a'
+  trap_push 'echo b'
+  trap_pop
+  trap_cleanup
+}
+_pp_case_trap_pop_empty() {
+  trap_pop
+  trap_list
+}
+_pp_case_trap_list_order() {
+  trap_push 'echo a'
+  trap_push 'echo b'
+  trap_list
+}
+_pp_case_trap_cleanup_lifo() {
+  trap_push 'echo one'
+  trap_push 'echo two'
+  trap_push 'echo three'
+  trap_cleanup
+}
+_pp_case_trap_cleanup_idempotent() {
+  trap_push 'echo once'
+  trap_cleanup
+  trap_cleanup
+}
+_pp_case_trap_cleanup_survives_failure() {
+  trap_push 'echo survived'
+  trap_push 'false'
+  trap_cleanup
+}
+_pp_case_trap_push_empty() {
+  trap_push ""
+  trap_list
+  trap_cleanup
+}
+
 for _pp_name in \
   die_code die_msg_only die_code_zero \
   fail_code fail_msg_only fail_noargs \
@@ -911,6 +951,8 @@ for _pp_name in \
   validate_version_ok validate_version_quirks validate_version_bad \
   lock_acquire_ok lock_acquire_busy lock_acquire_badname lock_acquire_noargs \
   lock_held_free lock_held_badname lock_release_badname lock_release_other \
-  lock_release_empty_pid; do
+  lock_release_empty_pid \
+  trap_pop_lifo trap_pop_empty trap_list_order trap_cleanup_lifo \
+  trap_cleanup_idempotent trap_cleanup_survives_failure trap_push_empty; do
   _pp_run "$_pp_name"
 done

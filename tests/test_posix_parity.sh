@@ -213,6 +213,13 @@ lock_held_badname	2
 lock_release_badname	2
 lock_release_other	3
 lock_release_empty_pid	3
+trap_pop_lifo	0
+trap_pop_empty	0
+trap_list_order	0
+trap_cleanup_lifo	0
+trap_cleanup_idempotent	0
+trap_cleanup_survives_failure	0
+trap_push_empty	0
 PARITY_EOF
 
 # ------------------------------------------------------------------

@@ -176,10 +176,6 @@ _reason_for() {
       printf '%s' "给候选建议要算编辑距离（主库实现见 str.sh），设备侧用不上"
       return 0
       ;;
-    trap_pop | trap_list | trap_cleanup)
-      printf '%s' "POSIX 子集只做「退出时执行」，没有清理栈管理接口"
-      return 0
-      ;;
 
     net_request | net_json | net_wait_port | net_wait_http)
       printf '%s' "POSIX 子集只给下载与校验，不给 HTTP 客户端与就绪探测"
@@ -366,6 +362,9 @@ _yes_note_for() {
       ;;
     trap_push | trap_install)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（trap_push 登记**整条命令含参数**、缺参数报错退 2；trap_install 不链调用方的 EXIT handler）；**清理栈不按层隔离**（POSIX sh 没有可靠的子 shell 判定 ⇒ 父进程登记的清理条目在子 shell 退出时仍会被执行）"
+      ;;
+    trap_pop | trap_list | trap_cleanup)
+      printf '%s' "POSIX 子集提供同名版本：与主库同一口径（LIFO：最近登记的先执行；trap_pop 丢弃最近一条不执行；trap_list 按登记顺序输出 0 起始编号；trap_cleanup 幂等、单步失败告警不中断其余、防重入）。限制：清理栈不按子 shell 层隔离（同 trap_push）"
       ;;
     fs_ensure_dir)
       printf '%s' "POSIX 子集提供同名版本：与主库同一口径（缺参数报用法错退 2；带 MODE 时 chmod 失败也不报错）"
