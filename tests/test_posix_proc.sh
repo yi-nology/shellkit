@@ -104,7 +104,7 @@ fi
 #   这一条是「四条修复」的牙齿所在：守卫一旦没了，判据必须红。
 mut2="$TEST_TMP_ROOT/mutant-semantics.sh"
 cp "$POSIX_LIB" "$mut2" || _fail "cannot copy the POSIX subset"
-sed 's/if \[ -n "$_sp_lr_pid" \] && \[ "$_sp_lr_pid" != "$$" \]; then/if false; then/' "$mut2" >"$mut2.new" 2>/dev/null ||
+sed 's/if \[ "$_sp_lr_pid" != "$$" \]; then/if false; then/' "$mut2" >"$mut2.new" 2>/dev/null ||
   _fail "cannot build the mutant"
 mv "$mut2.new" "$mut2" || _fail "cannot replace the mutant"
 if ! grep -q 'if false; then' "$mut2"; then
