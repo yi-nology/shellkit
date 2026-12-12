@@ -2,6 +2,15 @@
 本文件由 `tools/release.sh` 在发版时自动追加，已发布的小节不要手改。
 最新的在最前面。每一条对应一个提交 —— 要看「为什么」而不是「改了什么」，读 `docs/MIGRATING.md`。
 
+## 1.13.0 — 2026-12-12
+
+431d2e8 docs(roadmap): 修正剩余 no 条目数（105 个公开函数 / 107 条清单）
+cf2bac8 fix(posix): 锁组与主库同名同义 + 新增 lock_held（修三处既有分叉与一处路径穿越）
+f1de191 feat(posix): 清理栈管理 trap_pop / trap_list / trap_cleanup + 变异自证去假阳性
+1474010 feat(posix): require_root 与 require_file 进设备侧（v1.13.0 收口）
+e1454ae test(posix): 修设备侧冒烟的两处现场构造（容器 PID 1 撞锁 pid / if 后读 $?）
+5da0f3e test(posix): test_posix_proc 的归属守卫变异同步新的空 pid 拒删条件
+
 ## 1.12.0 — 2026-12-12
 
 7e68f88 docs(roadmap): 记上 v1.11.0 已发布与对拍抓出的两处主库 bug
