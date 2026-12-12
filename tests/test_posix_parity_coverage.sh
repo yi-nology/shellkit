@@ -112,7 +112,10 @@ _m4='{ if (index($0, "-lt") && index($0, "_sp_sr_count")) gsub(/-lt "\$_sp_sr_co
 # M5：配置层删除的平移起点写死为 0
 _m5='{ if (index($0, "_sp_cldel_j=$_sp_cldel_i")) sub(/=\$_sp_cldel_i/, "=0"); print }'
 # M6：conf_set 写完不同步配置层
-_m6='{ if (index($0, "_sp_conf_layer_set \"\$_sp_cset_key\"")) print "    :"; else print }'
+# 模式里**不要带引号与转义**：Debian 的 mawk 对 index() 里含 \" 与 \$ 的字面串匹配不到
+# （同一份文件在 macOS 的 awk 与 busybox awk 下都匹配得上 ⇒ 只有 mawk 翻车）。
+# 改成两个纯子串的 AND 匹配：三种 awk 通吃，且仍然只命中 conf_set 的那一行。
+_m6='{ if (index($0, "_sp_conf_layer_set") && index($0, "_sp_cset_key")) print "    :"; else print }'
 # M7：validate_version 把 + 也放进后缀字符集（主库只允许 + 在首字符 ⇒ 1.2.3-rc.1+build 被误放行）
 _m7='{ if (index($0, "[!0-9A-Za-z.-]")) sub(/\[!0-9A-Za-z\.\-\]/, "[!0-9A-Za-z.+-]"); print }'
 # M8：fs_backup 轮转时不排除原子写的 .tmp.?????? 临时文件 ⇒ 临时文件顶掉真备份

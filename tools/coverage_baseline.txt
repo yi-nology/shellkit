@@ -4,7 +4,6 @@
 man_count_functions
 os_pkg_install
 os_pkg_update
-require_root
 scaffold_manifest_get
 scaffold_manifest_list_files
 scaffold_vars_list
