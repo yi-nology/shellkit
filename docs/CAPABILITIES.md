@@ -162,6 +162,7 @@
 - `lock_acquire` NAME [WAIT_SEC] —— 0 成功；SK_PRECOND 被占用/超时；SK_USAGE 名字非法
 - `lock_release` NAME —— 只释放自己持有的锁
 - `lock_held` NAME —— 返回码判断是否被占；被占时 stdout 输出持有者 pid
+- `lock_pid` NAME —— 只输出持有者 pid（不占时不输出，返回 1）
 ## net
 
 - `net_sha256` FILE —— 文件的 sha256；两种工具都没有时返回 1

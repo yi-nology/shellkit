@@ -571,6 +571,7 @@ retry_last_rc	0	retry 1 true; [ "$(retry_last_rc)" = "0" ] || exit 81; exit 0
 lock_acquire	0	mkdir -p "$PWD/lock_acquire-locks"; SHELLKIT_LOCK_DIR="$PWD/lock_acquire-locks"; lock_acquire lock_acquire-probe || exit 81; exit 0
 lock_release	0	mkdir -p "$PWD/lock_release-locks"; SHELLKIT_LOCK_DIR="$PWD/lock_release-locks"; lock_acquire lock_release-probe; lock_release lock_release-probe || exit 81; exit 0
 lock_held	0,1	mkdir -p "$PWD/lock_held-locks"; SHELLKIT_LOCK_DIR="$PWD/lock_held-locks"; lock_acquire lock_held-probe; lock_held lock_held-probe || exit 81; lock_held lock_held-none; prc=$?; [ "$prc" = 1 ] || exit 82; exit 0
+lock_pid	0,1	mkdir -p "$PWD/lock_pid-locks"; SHELLKIT_LOCK_DIR="$PWD/lock_pid-locks"; lock_acquire lock_pid-probe; lock_pid lock_pid-probe || exit 81; lock_pid lock_pid-none; prc=$?; [ "$prc" = 1 ] || exit 82; exit 0
 scaffold_vars_set	0	scaffold_vars_set SCAFFOLD_PROBE_VAR v || exit 81; exit 0
 scaffold_vars_get	0	scaffold_vars_set SCAFFOLD_PROBE_VAR v; [ "$(scaffold_vars_get SCAFFOLD_PROBE_VAR)" = "v" ] || exit 81; exit 0
 scaffold_vars_list	0	scaffold_vars_set SCAFFOLD_PROBE_VAR v; scaffold_vars_list >/dev/null || exit 81; exit 0

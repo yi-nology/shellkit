@@ -15,7 +15,7 @@
 #   分级            stable=承诺稳定 / experimental=暂不承诺（源码注释 @stability 的投影）
 #                   没写注解的按 experimental 落盘；是否已声明看 tools/stability_exempt.txt
 #
-baseline-version: 1.7.0
+baseline-version: 1.13.0
 archive_extract	0,2,3,5	active	-	probe	0,2,3,5	-	stable
 archive_list	0,2,3,5	active	1.2.0	probe	0,2,3,5	-	stable
 ask	0,1,2,3	active	-	probe	0,3	-	stable
@@ -67,6 +67,7 @@ http_github_latest_tag	0,2	active	-	skip	-	需要网络	experimental
 http_github_release_asset	0,2	active	-	skip	-	需要网络	experimental
 lock_acquire	0,2,3	active	-	probe	0	-	stable
 lock_held	0,1,2	active	-	probe	0,1	-	stable
+lock_pid	0,1,2	active	-	probe	0,1	-	stable
 lock_release	0,2,3	active	-	probe	0	-	stable
 log_debug	0	active	-	probe	0	-	stable
 log_error	0	active	-	probe	0	-	stable

@@ -52,6 +52,7 @@ _sk_msg_lookup_shellkit() {
     'invalid configuration key') printf '%s' '非法的配置键名' ;;
     'configuration value must be a single line') printf '%s' '配置值只能是单行' ;;
     'configuration file is not initialized') printf '%s' '配置文件尚未初始化' ;;
+    'configuration file is not writable') printf '%s' '配置文件不可写' ;;
     'failed to write the file') printf '%s' '写文件失败' ;;
     'invalid exit code') printf '%s' '非法的退出码' ;;
     'Required command not found') printf '%s' '找不到必需的命令' ;;

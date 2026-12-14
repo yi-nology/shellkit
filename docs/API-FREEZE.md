@@ -5,7 +5,7 @@
 > `cli_cmd` 注册生成 —— **不要手改**。
 >
 > 冻结基线：v1.0.0（1.x 内不变；变更必须走 minor + docs/MIGRATING.md）
-> 承诺面：78 个 `@stability stable` 公开函数 + 退出码表 + CLI 子命令形状。
+> 承诺面：79 个 `@stability stable` 公开函数 + 退出码表 + CLI 子命令形状。
 > 其余 106 个 `@stability experimental` 函数**不在兼容承诺内**（见 `docs/COMPATIBILITY.md`）。
 
 ## 冻结口径（1.x）
@@ -133,6 +133,7 @@
 |---|---|---|---|
 | `lock_acquire` | 0,2,3 | probe | 0 成功；SK_PRECOND 被占用/超时；SK_USAGE 名字非法 |
 | `lock_held` | 0,1,2 | probe | 返回码判断是否被占；被占时 stdout 输出持有者 pid |
+| `lock_pid` | 0,1,2 | probe | 只输出持有者 pid（不占时不输出，返回 1） |
 | `lock_release` | 0,2,3 | probe | 只释放自己持有的锁 |
 
 ### net

@@ -1489,6 +1489,18 @@ lock_held NAME —— 返回码判断是否被占；被占时 stdout 输出持�
 - 1 没锁
 - 2 锁名非法
 
+### `lock_pid`
+
+lock_pid NAME —— 只输出持有者 pid（不占时不输出，返回 1）
+
+**稳定性**：stable
+
+**退出码**
+
+- 0 输出了 pid
+- 1 没锁（stdout 空）
+- 2 锁名非法
+
 ## net
 
 ### `net_sha256`

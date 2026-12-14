@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: shellkit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 01:47+0800\n"
+"POT-Creation-Date: 2026-12-14 11:15+0800\n"
 "PO-Revision-Date: 2026-11-08 00:00+0800\n"
 "Last-Translator: shellkit contributors\n"
 "Language-Team: shellkit contributors\n"
@@ -160,6 +160,9 @@ msgstr "配置值只能是单行"
 
 msgid "configuration file is not initialized"
 msgstr "配置文件尚未初始化"
+
+msgid "configuration file is not writable"
+msgstr "配置文件不可写"
 
 msgid "failed to write the file"
 msgstr "写文件失败"
