@@ -1651,6 +1651,7 @@ METHOD 不区分大小写；请求完成返回 0，状态码不算错误。
 
 - 0 完成（stdout 输出 tag；查不到时为空串）
 - 2 缺参数
+- 4 网络失败（传输层或非 200/404 响应）
 
 ### `http_github_release_asset`
 
@@ -1667,6 +1668,7 @@ PATTERN 是正则（匹配 browser_download_url）；没有匹配时输出空串
 
 - 0 完成（stdout 输出 URL；没有匹配时为空串）
 - 2 缺参数
+- 4 网络失败（传输层或非 200/404 响应）
 
 ## config
 

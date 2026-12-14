@@ -83,7 +83,7 @@ unset VERSION
 # ---------- 1. 校验 ----------
 
 # 允许 semver 预发布后缀：1.0.0-rc.1（发布 RC 用；后缀里的标识符用点分隔）
-if ! printf '%s\n' "$VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'; then
+if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$' <<<"$VER"; then
   _die "version must look like x.y.z or x.y.z-pre: <$VER>" 2
 fi
 
@@ -119,7 +119,11 @@ _git_fail() {
 if ! TOP=$(git rev-parse --show-toplevel 2>"$_GIT_ERR"); then
   _git_fail "git rev-parse --show-toplevel" 3
 fi
-if [ "$TOP" != "$ROOT" ]; then
+# 物理路径比较：macOS 的 /tmp 是 /private/tmp 软链，字符串比较会把
+# 合法检出误判成「not a git checkout」（issue #196）
+TOP_PHYS=$(cd "$TOP" 2>/dev/null && pwd -P) || TOP_PHYS=$TOP
+ROOT_PHYS=$(cd "$ROOT" 2>/dev/null && pwd -P) || ROOT_PHYS=$ROOT
+if [ "$TOP_PHYS" != "$ROOT_PHYS" ]; then
   _die "not a git checkout: $ROOT" 3
 fi
 

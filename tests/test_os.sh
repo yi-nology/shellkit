@@ -47,10 +47,31 @@ assert_eq "0" "$rc" "a missing file must not change the exit code"
 mgr=$(os_pkg_manager 2>/dev/null || true)
 if [ -n "$mgr" ]; then
   case "$mgr" in
-    dnf | yum | apt-get | zypper | apk) ;;
+    dnf | yum | apt-get | zypper | apk | pacman | brew) ;;
     *) _fail "unexpected package manager: $mgr" ;;
   esac
 fi
+
+# issue #192：pacman / brew 必须在候选里（桩进 PATH 验证，不依赖真装）
+d=$(tmpdir)
+printf '#!/bin/sh\nexit 0\n' >"$d/brew"
+printf '#!/bin/sh\nexit 0\n' >"$d/pacman"
+chmod +x "$d/brew" "$d/pacman"
+saved_path=$PATH
+PATH="$d"
+hash -r
+mgr=$(os_pkg_manager 2>/dev/null || true)
+case "$mgr" in
+  brew | pacman) ;;
+  *) _fail "issue #192: brew/pacman in PATH must be detected, got '$mgr'" ;;
+esac
+# 本 PATH 只有 brew/pacman 时两者结论一致（full 是 apt 优先兜底表，mgr 是发行版感知）
+mgrf=$(os_pkg_manager_full 2>/dev/null || true)
+assert_eq "$mgr" "$mgrf" "os_pkg_manager_full shares the candidate set with os_pkg_manager"
+# SK_PKG_MGR 显式覆盖优先
+assert_eq "fake-mgr" "$(SK_PKG_MGR=fake-mgr os_pkg_manager)" "SK_PKG_MGR override wins"
+PATH=$saved_path
+hash -r
 
 # --- 发行版与桌面环境检测 --------------------------------------------------
 

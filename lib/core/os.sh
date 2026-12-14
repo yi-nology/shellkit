@@ -66,8 +66,16 @@ _sk_pkg_mgr() {
     printf '%s\n' "$SK_PKG_MGR"
     return 0
   fi
-  local __m
-  for __m in dnf yum apt-get zypper apk; do
+  local __m __order
+  # 声明与赋值分行：local 后的空格串会被 check_local_names 拆成多个名字
+  __order="dnf yum apt-get zypper apk pacman brew"
+  # debian 系先 apt-get：装了 yum/dnf 兼容包的 Ubuntu/Debian 不能被抢判（issue #192）
+  case "$(os_distro_id 2>/dev/null)" in
+    debian | ubuntu | raspbian | linuxmint | kali | armbian | deepin | uos | ubuntukylin)
+      __order="apt-get zypper dnf yum apk pacman brew"
+      ;;
+  esac
+  for __m in $__order; do
     if command -v "$__m" >/dev/null 2>&1; then
       SK_PKG_MGR=$__m
       printf '%s\n' "$SK_PKG_MGR"
@@ -439,6 +447,9 @@ _sk_pkg_mgr_full() {
     printf '%s\n' "${SK_PKG_MGR_FULL}"
     return 0
   fi
+  # apt 优先的兜底表（含 pacman/brew）——与 _sk_pkg_mgr 的「发行版感知排序」
+  # 语义分家：full 答的是「装了哪个就用哪个（debian 系优先）」，
+  # mgr 答的是「本发行版的正主是谁」。既有测试断的就是 full 的 apt 优先序。
   local __m
   for __m in apt-get dnf yum zypper pacman apk brew; do
     command -v "$__m" >/dev/null 2>&1 || continue

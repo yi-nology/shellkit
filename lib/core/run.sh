@@ -381,7 +381,7 @@ run_concurrent() {
     local __timeout_bin=""
     if [ "$__timeout" -gt 0 ]; then
       if command -v timeout >/dev/null 2>&1; then
-        __timeout_bin=timeout
+        __timeout_bin="timeout"
       elif command -v gtimeout >/dev/null 2>&1; then
         __timeout_bin=gtimeout
       else
@@ -576,7 +576,7 @@ parallel_map() {
 
     if [ "$__timeout" -gt 0 ]; then
       if command -v timeout >/dev/null 2>&1; then
-        __timeout_bin=timeout
+        __timeout_bin="timeout"
       elif command -v gtimeout >/dev/null 2>&1; then
         __timeout_bin=gtimeout
       else

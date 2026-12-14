@@ -122,12 +122,16 @@ fi
 # 所以测试桩只回「结论」也照样能用（没有 TAB 就当作没有 URL）。
 _gate_one() {
   local __name=$1 __out
+  # 不用 `|| { … }` 回退块：新旧 shfmt 对它的续行缩进意见不一（版本漂移），
+  # 改成显式 rc 判断，任何版本的 shfmt 都排版一致
+  __rc=0
   __out=$(gh api -X GET "repos/$GATE_REPO/commits/$SHA/check-runs" \
     -f check_name="$__name" -f filter=latest -f per_page=100 \
-    --jq 'if .total_count == 0 then "MISSING" else .check_runs[0].status + "/" + (.check_runs[0].conclusion // "none") + "\t" + (.check_runs[0].details_url // "") end' 2>/dev/null) || {
+    --jq 'if .total_count == 0 then "MISSING" else .check_runs[0].status + "/" + (.check_runs[0].conclusion // "none") + "\t" + (.check_runs[0].details_url // "") end' 2>/dev/null) || __rc=$?
+  if [ "$__rc" -ne 0 ]; then
     printf 'QUERY_FAILED'
     return 0
-  }
+  fi
   printf '%s' "$__out"
 }
 

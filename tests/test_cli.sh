@@ -114,3 +114,26 @@ assert_exit_code 2 bash -c '. "$1/lib/bootstrap.sh"; cli_opt_init; cli_opt a --x
 # 补印分支是死代码：handler 只通过 log_error 报错，错误必须只出现一次
 err=$(cli_run boom 2>&1 >/dev/null)
 assert_eq "1" "$(printf '%s\n' "$err" | grep -c 'kaboom')" "a failing command reports its error exactly once"
+
+# ---------------------------------------------------------------------------
+# issue #193：第三位置参数是 0/1 时按 TAKES_ARG 解析（免去 "" 占位）
+# ---------------------------------------------------------------------------
+__i13="" __b13="" __i13b="" __b13c="" # cli_opt 会赋值；显式声明过 shellcheck
+cli_opt_init
+cli_opt __i13 --i13 1
+cli_opt __b13 --b13
+cli_opts --i13 value --b13
+assert_eq "value" "$__i13" "cli_opt __v --long 1 registers a takes-arg option"
+assert_eq "1" "$__b13" "cli_opt __v --long is still a boolean flag"
+
+# 空串占位的老写法保持兼容
+cli_opt_init
+cli_opt __i13b --i13b "" 1
+cli_opts --i13b v2
+assert_eq "v2" "$__i13b" "cli_opt __v --long '' 1 still works"
+
+# 0 = 显式布尔，不许被当成 TAKES_ARG
+cli_opt_init
+cli_opt __b13c --b13c 0
+cli_opts --b13c
+assert_eq "1" "$__b13c" "cli_opt __v --long 0 registers a boolean flag"

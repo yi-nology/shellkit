@@ -383,13 +383,15 @@ cli_opt_init() {
 cli_opt() {
   local __var=${1:-} __long=${2:-} __short=${3:-} __arg=${4:-0}
   _sk_need_args "$#" 2 "cli_opt VAR LONG [SHORT] [TAKES_ARG]" || return $?
-  # 常见误用：把 TAKES_ARG 传到 SHORT 位（cli_opt __var --long 1）
+  # 第三个位置参数是 0/1 且没有第四参时按 TAKES_ARG 解析（issue #193）：
+  # short 只能是 -x 形态，数字不可能是 short —— cli_opt __x --xx 1 与
+  # cli_opt __x --xx "" 1 等价，免去空串占位这个没文档的写法。
   case "$__short" in
     0 | 1)
-      log_error "$(_t 'short option must be a single dash and one letter'): $__short"
-      log_error "$(_t 'did you mean'): cli_opt $__var $__long \"\" $__short"
-      log_error "$(_t 'usage'): cli_opt VAR LONG [SHORT] [TAKES_ARG]"
-      return "$SK_USAGE"
+      if [ -z "${4:-}" ]; then
+        __arg=$__short
+        __short=""
+      fi
       ;;
   esac
   if ! _sk_is_name "$__var"; then
