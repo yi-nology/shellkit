@@ -134,6 +134,22 @@ require_bash MAJOR [MINOR] —— 当前 bash 版本是否达标；不达标返�
 
 ## str
 
+### `sk_out`
+
+替代裸 printf -v：撞上库保留名（__v __out 等）时返回 2，   避免 printf -v 静默写进被调方局部变量的坑。
+
+**稳定性**：stable
+
+**参数**
+
+- VAR 出参变量名（不能用库保留名）
+- VALUE 要写入的值
+
+**退出码**
+
+- 0 写入成功
+- 2 变量名非法或撞上保留名
+
 ### `str_trim`
 
 str_trim VAR —— 去掉首尾空白，原地改写该变量
@@ -1872,16 +1888,18 @@ ask_choice VAR PROMPT "a|b|c" [DEFAULT] [TIMEOUT] —— 多选一；超时或 E
 
 ### `confirm`
 
-confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
+confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码 confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
 
 **稳定性**：stable
 
 **退出码**
 
 - 0 用户答 y
+- 0 用户答 y
 - 1 用户答 n
 - 2 参数错，或连续三次都不是 y/n
 - 3 非交互且没有默认值，或超时且没有默认值
+- 4 非交互取了默认值（与「用户真实回答」可区分）
 - 1 输入被意外关闭
 
 ## cli

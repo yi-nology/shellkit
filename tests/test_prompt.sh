@@ -20,8 +20,13 @@ v=""
 ask_yn v "Continue?" "n" 2>/dev/null
 assert_eq "n" "$v" "ask_yn default n"
 
-assert_true confirm "Proceed?" "y" 2>/dev/null
-assert_false confirm "Proceed?" "n" 2>/dev/null
+# #185：非交互取默认值返回 4 —— 与「用户真实回答」（0/1）可区分
+rc=0
+confirm "Proceed?" "y" 2>/dev/null || rc=$?
+assert_eq "4" "$rc" "confirm non-interactive default y exits 4"
+rc=0
+confirm "Proceed?" "n" 2>/dev/null || rc=$?
+assert_eq "4" "$rc" "confirm non-interactive default n exits 4"
 
 v=""
 ask_choice v "Engine" "mysql|postgresql" "postgresql" 2>/dev/null

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: shellkit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 14:50+0800\n"
+"POT-Creation-Date: 2026-12-14 16:33+0800\n"
 "PO-Revision-Date: 2026-11-08 00:00+0800\n"
 "Last-Translator: shellkit contributors\n"
 "Language-Team: shellkit contributors\n"
@@ -119,20 +119,14 @@ msgstr "没有这个命令"
 msgid "command has no handler"
 msgstr "命令没有对应的处理函数"
 
-msgid "short option must be a single dash and one letter"
-msgstr "短选项必须是「-」加一个字母"
-
-msgid "did you mean"
-msgstr "你是想写"
-
-msgid "usage"
-msgstr "用法"
-
 msgid "invalid variable name"
 msgstr "非法的变量名"
 
 msgid "long option must start with --"
 msgstr "长选项必须以 -- 开头"
+
+msgid "short option must be a single dash and one letter"
+msgstr "短选项必须是「-」加一个字母"
 
 msgid "duplicate option"
 msgstr "选项重复注册"
@@ -674,6 +668,9 @@ msgstr "AI 客户端"
 
 msgid "install the AI skill into an AI client"
 msgstr "把 AI skill 装进 AI 客户端"
+
+msgid "usage"
+msgstr "用法"
 
 msgid "skipped a path outside the install directory"
 msgstr "跳过了安装目录之外的路径："
@@ -1359,6 +1356,9 @@ msgstr "已开启强制模式"
 
 msgid "finished"
 msgstr "完成"
+
+#~ msgid "did you mean"
+#~ msgstr "你是想写"
 
 #~ msgid ""
 #~ "a path with a different type existed at the destination and was replaced"

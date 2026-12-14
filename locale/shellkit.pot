@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: shellkit 1.14.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 14:58+0800\n"
+"POT-Creation-Date: 2026-12-14 16:33+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -122,19 +122,13 @@ msgstr ""
 msgid "command has no handler"
 msgstr ""
 
-msgid "short option must be a single dash and one letter"
-msgstr ""
-
-msgid "did you mean"
-msgstr ""
-
-msgid "usage"
-msgstr ""
-
 msgid "invalid variable name"
 msgstr ""
 
 msgid "long option must start with --"
+msgstr ""
+
+msgid "short option must be a single dash and one letter"
 msgstr ""
 
 msgid "duplicate option"
@@ -676,6 +670,9 @@ msgid "AI clients"
 msgstr ""
 
 msgid "install the AI skill into an AI client"
+msgstr ""
+
+msgid "usage"
 msgstr ""
 
 msgid "skipped a path outside the install directory"

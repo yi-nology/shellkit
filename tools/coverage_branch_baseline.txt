@@ -356,6 +356,9 @@ lib/core/lock.sh:_sk_lock_pid_alive:1
 lib/core/lock.sh:_sk_lock_try:2
 lib/core/lock.sh:_sk_lock_try:3
 lib/core/lock.sh:lock_acquire:2
+lib/core/lock.sh:lock_acquire:3
+lib/core/lock.sh:lock_acquire:4
+lib/core/lock.sh:lock_acquire:5
 lib/core/lock.sh:lock_pid:3
 lib/core/lock.sh:lock_release:2
 lib/core/log.sh:_sk_color_on:1
@@ -512,7 +515,6 @@ lib/core/proc.sh:proc_is_running:7
 lib/core/proc.sh:proc_is_running:9
 lib/core/proc.sh:proc_start:1
 lib/core/proc.sh:proc_start:10
-lib/core/proc.sh:proc_start:13
 lib/core/proc.sh:proc_start:15
 lib/core/proc.sh:proc_start:16
 lib/core/proc.sh:proc_start:19
@@ -569,7 +571,8 @@ lib/core/prompt.sh:ask_choice:2
 lib/core/prompt.sh:ask_multi:1
 lib/core/prompt.sh:ask_yn:2
 lib/core/prompt.sh:confirm:1
-lib/core/prompt.sh:confirm:2
+lib/core/prompt.sh:confirm:4
+lib/core/prompt.sh:confirm:6
 lib/core/registry.sh:_registry_file:1
 lib/core/registry.sh:_registry_file:2
 lib/core/registry.sh:_registry_scan_one:2
@@ -679,6 +682,8 @@ lib/core/str.sh:_sk_ref_get:1
 lib/core/str.sh:_sk_shell_quote:1
 lib/core/str.sh:_sk_uint:1
 lib/core/str.sh:_sk_uint:2
+lib/core/str.sh:sk_out:1
+lib/core/str.sh:sk_out:2
 lib/core/str.sh:str_lower:2
 lib/core/str.sh:str_lower:4
 lib/core/str.sh:str_parse_indices:14

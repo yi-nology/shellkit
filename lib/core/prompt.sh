@@ -259,13 +259,14 @@ ask_multi() {
 # @stability stable
 confirm() {
   local __prompt=${1:-} __default=${2:-n} __timeout=${3:-} __confirm_ans=""
-  local __nonint=0
+  # __arg 是保留名当局部量：调用方撞不上（issue #185/#187 同源）
+  local __arg=0
   _sk_need_args "$#" 1 "confirm PROMPT [DEFAULT] [TIMEOUT]" || return $?
   if [ "${SHELLKIT_NONINTERACTIVE:-0}" = "1" ] || [ ! -t 0 ]; then
-    __nonint=1
+    __arg=1
   fi
   _sk_ask_yn_raw __confirm_ans "$__prompt" "$__default" "$__timeout" || return $?
-  if [ "$__nonint" = "1" ]; then
+  if [ "$__arg" = "1" ]; then
     # 非交互取了默认值：返回 4 让调用方能与「用户真实回答」区分
     return 4
   fi

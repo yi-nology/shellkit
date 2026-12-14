@@ -114,10 +114,13 @@ _sk_str_upper() {
 # @exitcode 2 变量名非法或撞上保留名
 # @stability stable
 sk_out() {
-  local __target=${1:-} __value=${2-}
+  # 局部变量刻意用**已在保留名单里**的名字（__var/__val）：
+  # 调用方传 __target 这类名字时 printf -v 不会写回本函数作用域，
+  # 也就不必把这些名字加进保留名单（issue #187 的收尾）
+  local __var=${1:-} __val=${2-}
   _sk_need_args "$#" 2 "sk_out VAR VALUE" || return $?
-  _sk_check_out_name "$__target" || return $?
-  printf -v "$__target" '%s' "$__value"
+  _sk_check_out_name "$__var" || return $?
+  printf -v "$__var" '%s' "$__val"
   return 0
 }
 

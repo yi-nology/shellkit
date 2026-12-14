@@ -34,9 +34,9 @@ _check_file() {
   fi
 
   # 陷阱 2：bash4+ 语法
-  __hits=$(grep -nE 'declare -A|local -n |mapfile |readarray |\[\[ -v ' "$__f" 2>/dev/null \
-    | grep -vE '^\s*[0-9]+:\s*#' \
-    | grep -v '禁\|不要\|forbid\|banned' || true)
+  __hits=$(grep -nE 'declare -A|local -n |mapfile |readarray |\[\[ -v ' "$__f" 2>/dev/null |
+    grep -vE '^\s*[0-9]+:\s*#' |
+    grep -v '禁\|不要\|forbid\|banned' || true)
   if [ -n "$__hits" ]; then
     echo "[TRAP-2] $__f: bash4+ 语法（3.2 不支持）"
     printf '%s\n' "$__hits" | sed 's/^/  /'
@@ -45,9 +45,9 @@ _check_file() {
 
   # 陷阱 3：set -e 下 [ ] && cmd 链尾
   # 末次命令失败会让整个脚本退出
-  __hits=$(grep -nE '^\s*\[ .+ \] && [a-z]' "$__f" 2>/dev/null \
-    | grep -vE '^\s*[0-9]+:\s*#' \
-    | grep -v '|| true' || true)
+  __hits=$(grep -nE '^\s*\[ .+ \] && [a-z]' "$__f" 2>/dev/null |
+    grep -vE '^\s*[0-9]+:\s*#' |
+    grep -v '|| true' || true)
   if [ -n "$__hits" ]; then
     echo "[TRAP-3] $__f: set -e 下 [ ] && cmd 链尾风险"
     printf '%s\n' "$__hits" | sed 's/^/  /'
