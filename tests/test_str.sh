@@ -103,3 +103,21 @@ assert_exit_code 1 str_parse_indices "-1" 4
 assert_exit_code 1 str_parse_indices "a-b" 4
 assert_exit_code 1 str_parse_indices "0-0" 4
 assert_eq "1 2 3" "$(str_parse_indices "1-3,2" 4)" "a range plus a duplicate is deduplicated"
+
+# ---- sk_out（#187 出参原语；v1.14.0 补覆盖与非法名校验）----
+sk_out v "hello"
+assert_eq "hello" "$v" "sk_out writes the value"
+# 参数不足 / 变量名非法 / 撞保留名 一律退 2（@exitcode 契约）
+# 非法名这条是变异自证：去掉 _sk_is_name 后 printf -v 报
+# "not a valid identifier" 却被 return 0 吞掉 ⇒ 本用例必须红
+assert_exit_code 2 sk_out only_one_arg 2>/dev/null
+assert_exit_code 2 sk_out 2>/dev/null
+assert_exit_code 2 sk_out "bad-name" "x" 2>/dev/null
+assert_exit_code 2 sk_out __n "x" 2>/dev/null
+v="keep"
+assert_exit_code 2 sk_out "bad-name" "x" 2>/dev/null
+assert_eq "keep" "$v" "a rejected name must not touch the variable"
+# 名单之外的 __ 名照常能当出参（issue #187 的收尾：调用方传 __target 不撞）
+__target="old"
+sk_out __target "new"
+assert_eq "new" "$__target" "a __ name outside the reserved list still works"

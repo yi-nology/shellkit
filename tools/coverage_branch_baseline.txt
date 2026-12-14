@@ -682,8 +682,6 @@ lib/core/str.sh:_sk_ref_get:1
 lib/core/str.sh:_sk_shell_quote:1
 lib/core/str.sh:_sk_uint:1
 lib/core/str.sh:_sk_uint:2
-lib/core/str.sh:sk_out:1
-lib/core/str.sh:sk_out:2
 lib/core/str.sh:str_lower:2
 lib/core/str.sh:str_lower:4
 lib/core/str.sh:str_parse_indices:14

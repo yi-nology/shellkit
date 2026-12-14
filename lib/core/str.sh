@@ -119,6 +119,9 @@ sk_out() {
   # 也就不必把这些名字加进保留名单（issue #187 的收尾）
   local __var=${1:-} __val=${2-}
   _sk_need_args "$#" 2 "sk_out VAR VALUE" || return $?
+  # 先挡非法名（与 str_* 同序）：没有这一句时 printf -v 报
+  # "not a valid identifier" 却被下面的 return 0 吞掉 ⇒ 什么都没写还返回 0
+  _sk_is_name "$__var" || return "$SK_USAGE"
   _sk_check_out_name "$__var" || return $?
   printf -v "$__var" '%s' "$__val"
   return 0
