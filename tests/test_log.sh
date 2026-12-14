@@ -97,3 +97,16 @@ assert_contains "$(cat "$jsonf")" '"msg":"json to the file"' "the log file recei
 rc=0
 out=$(SHELLKIT_LOG_FILE="$TEST_TMP_ROOT/no/such/dir/x.log" log_info "nowhere" 2>&1) || rc=$?
 assert_eq "0" "$rc" "an unwritable log file must not fail the script"
+
+# issue #195：SHELLKIT_LOG_FILE 支持 %Y%m%d 等日期模板（写入时展开）
+tpl="$TEST_TMP_ROOT/tpl-%Y%m%d.log"
+SHELLKIT_LOG_FILE="$tpl" log_info "templated file" >/dev/null 2>&1
+real="$TEST_TMP_ROOT/tpl-$(date +%Y%m%d).log"
+if [ ! -f "$real" ]; then
+  _fail "issue #195: date template must expand (expected $real)"
+fi
+assert_contains "$(cat "$real")" "templated file" "the templated log file receives messages"
+# 不含 % 的路径行为不变（回归）
+plain="$TEST_TMP_ROOT/plain.log"
+SHELLKIT_LOG_FILE="$plain" log_info "plain file" >/dev/null 2>&1
+assert_contains "$(cat "$plain")" "plain file" "a path without % is used verbatim"

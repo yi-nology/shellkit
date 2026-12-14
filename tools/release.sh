@@ -83,7 +83,7 @@ unset VERSION
 # ---------- 1. 校验 ----------
 
 # 允许 semver 预发布后缀：1.0.0-rc.1（发布 RC 用；后缀里的标识符用点分隔）
-if ! printf '%s\n' "$VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'; then
+if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$' <<<"$VER"; then
   _die "version must look like x.y.z or x.y.z-pre: <$VER>" 2
 fi
 

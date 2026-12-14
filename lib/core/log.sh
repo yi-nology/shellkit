@@ -10,6 +10,10 @@
 #   SHELLKIT_LOG_FORMAT  text|json，默认 text。json 模式一条消息一行紧凑 JSON：
 #                        {"ts":"2026-11-09T12:34:56+08:00","level":"INFO","msg":"..."}
 #   SHELLKIT_LOG_FILE    非空时把日志同时追加到该文件（文件不存在就创建）。
+#                        路径里可含 strftime 风格的 %Y%m%d 等日期模板（issue #195）：
+#                        /var/log/app/toolbox-%Y%m%d.log —— 写入时展开，跨天自动
+#                        换到新文件。展开结果缓存 60 秒（bash 3.2 无内置 strftime，
+#                        不为每行日志 fork 一次 date）。
 
 _sk_color_on() {
   case "${SHELLKIT_COLOR:-auto}" in
@@ -150,8 +154,37 @@ ${__path}"
 # 语义：SHELLKIT_LOG_FILE 为空就什么都不做；文件不存在就创建；
 # 父目录不存在或没有写权限时只报错，不抛异常、不改退出码 —— 日志写不进去
 # 不该让调用方的脚本崩掉。
+# _sk_log_file_path OUTVAR —— 解析 SHELLKIT_LOG_FILE 的日期模板
+# 含 % 的路径按 date(1) 展开；结果缓存 60 秒后重算（跨天自动换文件，
+# 又不为每行日志 fork）。展开失败（date 不可用）时原样返回模板。
+_sk_log_file_path() {
+  local __pvar=${1:-} __tpl=${SHELLKIT_LOG_FILE:-} __exp=""
+  if [ -z "$__pvar" ]; then
+    log_error "$(_t 'Usage'): _sk_log_file_path OUTVAR"
+    return "$SK_USAGE"
+  fi
+  case "$__tpl" in
+    *%*)
+      if [ -n "${_SK_LOG_FILE_EXPANDED:-}" ] && [ -n "${_SK_LOG_FILE_AT:-}" ]         && [ $((SECONDS - _SK_LOG_FILE_AT)) -lt 60 ]; then
+        __exp=$_SK_LOG_FILE_EXPANDED
+      else
+        __exp=$(date "+$__tpl" 2>/dev/null) || __exp=$__tpl
+        [ -n "$__exp" ] || __exp=$__tpl
+        _SK_LOG_FILE_EXPANDED=$__exp
+        _SK_LOG_FILE_AT=$SECONDS
+      fi
+      ;;
+    *)
+      __exp=$__tpl
+      ;;
+  esac
+  printf -v "$__pvar" '%s' "$__exp"
+  return 0
+}
+
 _sk_log_file_write() {
-  local __line=$1 __file=${SHELLKIT_LOG_FILE:-}
+  local __line=$1 __file=""
+  _sk_log_file_path __file
   [ -n "$__file" ] || return 0
   if ! printf '%s\n' "$__line" 2>/dev/null >>"$__file"; then
     _sk_log_file_error "$__file"

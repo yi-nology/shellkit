@@ -1024,6 +1024,21 @@ EXIT handler。此前链了 ⇒ 子 shell 退出时替父进程执行父进程�
 
 判据：`api-baseline-check` / `api-freeze-check` / `compatibility-check` 三道既有门禁全绿（无需新门禁）。
 
+### 1.13.0 → 1.14.0：会改变结果的行为变化
+
+GitHub release 查询的退出码语义收口（issue #194），外加包管理器探测与 cli_opt 的兼容性扩展
+（#192、#193）与日志文件日期模板（#195）。
+
+| 变化 | 以前 | 现在 | 你会在哪里撞到 |
+|---|---|---|---|
+| `http_github_latest_tag` / `http_github_release_asset` 网络失败 | 传输失败与「没有 release」逐字节一样：空串 + 0 | 传输失败或非 200/404 响应返回 4（`SK_NET`）；404（没有 release / 仓库不存在）仍是空串 + 0 | 把「查不到」与「网络故障」当同一回事的调用方 —— 现在可以区分并给出正确的网络错误 |
+
+只加不改的部分（可直接升）：`os_pkg_manager` / `os_pkg_manager_full` 认得 `pacman`/`brew`
+且 debian 系机器先 `apt-get`（装了 yum/dnf 兼容层不再被抢判），两个函数共用同一份候选与
+排序；`cli_opt __x --long 1` 与 `cli_opt __x --long "" 1` 等价（第三位置参数是 0/1 时按
+TAKES_ARG 解析，0=显式布尔）；`SHELLKIT_LOG_FILE` 路径支持 `%Y%m%d` 等 strftime 风格日期
+模板（写入时展开、缓存 60 秒，跨天自动换文件），不设模板的行为一字未变。
+
 ### 1.12.0 → 1.13.0：锁组对齐 + 清理栈管理 + 前置条件（设备侧有行为变化）
 
 主库一个字没动；设备侧（POSIX 子集）能力清单 **79 → 85**。

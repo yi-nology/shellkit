@@ -38,7 +38,7 @@ mkdir -p "$WORK"
 # 只放宽那一个文件，不拖累其他文件的卡死检测。
 TEST_TIMEOUT="${TEST_TIMEOUT:-300}"
 if command -v timeout >/dev/null 2>&1; then
-  TIMEOUT_BIN=timeout
+  TIMEOUT_BIN="timeout"
 elif command -v gtimeout >/dev/null 2>&1; then
   TIMEOUT_BIN=gtimeout
 else

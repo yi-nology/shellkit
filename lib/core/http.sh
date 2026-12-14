@@ -578,6 +578,10 @@ _sk_http_github_body() {
     ${__hdrs[@]+"${__hdrs[@]}"} --timeout 30 --connect-timeout 10 || return $?
   case "$SK_HTTP_CODE" in
     200) ;;
+    404)
+      # 没有 release / 仓库不存在：空 body 表示「查不到」（issue #194）
+      return 0
+      ;;
     *)
       log_debug "GitHub release query failed: HTTP $SK_HTTP_CODE"
       return "$SK_NET"
@@ -754,6 +758,7 @@ SK_HTTP_REDIRECT_HEADERS
 # @param REPO 形如 owner/repo
 # @exitcode 0 完成（stdout 输出 tag；查不到时为空串）
 # @exitcode 2 缺参数
+# @exitcode 4 网络失败（传输层或非 200/404 响应）
 # @stability experimental
 http_github_latest_tag() {
   local __repo=${1:-} __body __tag
@@ -761,7 +766,7 @@ http_github_latest_tag() {
     log_error "$(_t 'Usage'): http_github_latest_tag REPO"
     return "$SK_USAGE"
   fi
-  __body=$(_sk_http_github_body "$__repo") || return 0
+  __body=$(_sk_http_github_body "$__repo") || return $?
   __tag=$(_sk_http_github_tag "$__body") || return 0
   __tag=${__tag#v}
   __tag=${__tag#V}
@@ -775,6 +780,7 @@ http_github_latest_tag() {
 # @param PATTERN 匹配 browser_download_url 的正则
 # @exitcode 0 完成（stdout 输出 URL；没有匹配时为空串）
 # @exitcode 2 缺参数
+# @exitcode 4 网络失败（传输层或非 200/404 响应）
 # @stability experimental
 http_github_release_asset() {
   local __repo=${1:-} __pat=${2:-} __body __url
@@ -782,7 +788,7 @@ http_github_release_asset() {
     log_error "$(_t 'Usage'): http_github_release_asset REPO PATTERN"
     return "$SK_USAGE"
   fi
-  __body=$(_sk_http_github_body "$__repo") || return 0
+  __body=$(_sk_http_github_body "$__repo") || return $?
   __url=$(_sk_http_github_asset "$__body" "$__pat") || return 0
   printf '%s' "$__url"
   return 0

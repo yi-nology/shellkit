@@ -259,20 +259,20 @@ http_github_latest_tag owner/repo >/dev/null
 assert_stub_args curl "Authorization: Bearer tok-123"
 unset GH_TOKEN
 
-# HTTP 错误码：查不到就返回空串，仍然是 0
+# 404 = 没有 release / 仓库不存在：空串 + 0（语义「查不到」，issue #194）
 export FAKE_BODY='{"message":"Not Found"}'
 stub curl --stdout '404' --body "$FAKE_CURL_BODY"
 out=$(http_github_latest_tag owner/repo)
 rc=$?
-assert_eq "" "$out" "a failed release query yields an empty tag"
-assert_eq "0" "$rc" "a failed release query still returns 0"
+assert_eq "" "$out" "a 404 release query yields an empty tag"
+assert_eq "0" "$rc" "a 404 release query still returns 0"
 
-# 网络层失败：同样是空串 + 0
+# 网络层失败：空串 + SK_NET(4)（#194：与 404「没有 release」可区分）
 stub curl --exit 7 --body "$FAKE_CURL_BODY"
 out=$(http_github_latest_tag owner/repo 2>/dev/null)
 rc=$?
 assert_eq "" "$out" "a network failure yields an empty tag"
-assert_eq "0" "$rc" "a network failure still returns 0"
+assert_eq "4" "$rc" "a network failure exits SK_NET(4)"
 
 # 缺参数是用法错
 rc=0
@@ -283,3 +283,32 @@ http_github_release_asset owner/repo >/dev/null 2>&1 || rc=$?
 assert_eq "2" "$rc" "github release asset requires a pattern"
 
 unstub curl
+
+# ---------------------------------------------------------------------------
+# issue #194：网络失败与「查不到」必须能区分
+#   404 = 没有 release/仓库 → 0 + 空串（语义「查不到」）
+#   传输失败/5xx → SK_NET(4)
+# ---------------------------------------------------------------------------
+export FAKE_BODY=''
+stub curl --stdout '404' --body ''
+rc=0
+out=$(http_github_latest_tag owner/no-release-repo 2>/dev/null) || rc=$?
+assert_eq "0" "$rc" "404 (no release) exits 0"
+assert_eq "" "$out" "404 yields an empty tag"
+rc=0
+out=$(http_github_release_asset owner/no-release-repo 'x' 2>/dev/null) || rc=$?
+assert_eq "0" "$rc" "404 asset query exits 0"
+assert_eq "" "$out" "404 yields an empty asset URL"
+
+stub curl --exit 7 --body ''
+rc=0
+out=$(http_github_latest_tag owner/x 2>/dev/null) || rc=$?
+assert_eq "4" "$rc" "transport failure exits SK_NET(4)"
+rc=0
+out=$(http_github_release_asset owner/x 'x' 2>/dev/null) || rc=$?
+assert_eq "4" "$rc" "transport failure exits SK_NET(4) for assets too"
+
+stub curl --stdout '500' --body ''
+rc=0
+out=$(http_github_latest_tag owner/x 2>/dev/null) || rc=$?
+assert_eq "4" "$rc" "HTTP 500 exits SK_NET(4)"
