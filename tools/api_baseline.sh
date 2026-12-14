@@ -460,6 +460,7 @@ _sk_ab_load_probe_tables() {
     _SK_AB_P_SNIPPET[${#_SK_AB_P_SNIPPET[@]}]=$snippet
   done <<'SK_AB_PROBES'
 str_trim	0	pv="  x  "; str_trim pv || exit 81; [ "$pv" = "x" ] || exit 82; exit 0
+sk_out	0,2	ov=""; sk_out ov "hello" || exit 81; [ "$ov" = "hello" ] || exit 82; sk_out __out "x"; prc=$?; [ "$prc" = 2 ] || exit 83; exit 0
 str_lower	0	pv="AbC"; str_lower pv || exit 81; [ "$pv" = "abc" ] || exit 82; exit 0
 str_upper	0	pv="AbC"; str_upper pv || exit 81; [ "$pv" = "ABC" ] || exit 82; exit 0
 str_contains	0,1	str_contains abc b || exit 81; str_contains abc z; prc=$?; [ "$prc" = 1 ] || exit 82; exit 0
@@ -597,7 +598,7 @@ run_install_sudo_shim	0	run_install_sudo_shim || exit 81; exit 0
 ask	0,3	pv=""; ask pv "probe" "dflt" || exit 81; [ "$pv" = "dflt" ] || exit 82; exit 0
 ask_yn	0,3	pv=""; ask_yn pv "probe" "y" || exit 81; [ "$pv" = "y" ] || exit 82; exit 0
 ask_choice	0,3	pv=""; ask_choice pv "probe" "a|b" "a" || exit 81; [ "$pv" = "a" ] || exit 82; exit 0
-confirm	0,1	confirm "probe" "y" || exit 81; confirm "probe" "n"; prc=$?; [ "$prc" = 1 ] || exit 82; exit 0
+confirm	0,1,4	confirm "probe" "y" </dev/null; prc=$?; [ "$prc" = 4 ] || exit 81; confirm "probe" "n" </dev/null; prc=$?; [ "$prc" = 4 ] || exit 82; exit 0
 svc_platform	0	svc_platform >/dev/null || exit 81; exit 0
 vendor_dir_rel	0,3	mkdir -p vendor_dir_rel-d; [ "$(vendor_dir_rel vendor_dir_rel-d)" = "vendor/shellkit" ] || exit 81; SHELLKIT_VENDOR_DIR=../outside vendor_dir_rel vendor_dir_rel-d >/dev/null 2>&1; prc=$?; [ "$prc" = 3 ] || exit 82; exit 0
 vendor_dir	0,3	mkdir -p vendor_dir-d; out=$(vendor_dir vendor_dir-d) || exit 81; case "$out" in /*) ;; *) exit 82 ;; esac; SHELLKIT_VENDOR_DIR=/tmp/elsewhere vendor_dir vendor_dir-d >/dev/null 2>&1; prc=$?; [ "$prc" = 3 ] || exit 83; exit 0

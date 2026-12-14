@@ -5,7 +5,7 @@
 > `cli_cmd` 注册生成 —— **不要手改**。
 >
 > 冻结基线：v1.0.0（1.x 内不变；变更必须走 minor + docs/MIGRATING.md）
-> 承诺面：79 个 `@stability stable` 公开函数 + 退出码表 + CLI 子命令形状。
+> 承诺面：80 个 `@stability stable` 公开函数 + 退出码表 + CLI 子命令形状。
 > 其余 106 个 `@stability experimental` 函数**不在兼容承诺内**（见 `docs/COMPATIBILITY.md`）。
 
 ## 冻结口径（1.x）
@@ -48,6 +48,12 @@
 |---|---|---|---|
 | `fail` | 0,2,其他 | probe | 不退出，只返回码；CODE 校验同 die |
 | `require_cmd` | 0,2,3 | probe | 零参数返回 SK_USAGE（否则 'require_cmd "$EMPTY"' 会静默通过） |
+
+### str
+
+| 函数 | 承诺返回码 | 探针 | 说明 |
+|---|---|---|---|
+| `sk_out` | 0,2 | probe | 带保留名校验的出参写入 |
 
 ### validate
 
@@ -173,7 +179,7 @@
 | `ask_choice` | 0,1,2,3 | probe | 多选一；超时或 EOF 回退默认值 |
 | `ask_multi` | 0,1,2,3 | probe | 多选；把选中的**编号**写进 VAR |
 | `ask_yn` | 0,1,2,3 | probe | 结果写入 y 或 n |
-| `confirm` | 0,1,2,3 | probe | 只返回码 |
+| `confirm` | 0,1,2,3,4 | probe | 只返回码 |
 
 ### cli
 

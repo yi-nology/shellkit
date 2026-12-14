@@ -38,9 +38,11 @@ _sk_msg_lookup_shellkit() {
     'unknown option') printf '%s' '未知選項' ;;
     'no such command') printf '%s' '沒有這個指令' ;;
     'command has no handler') printf '%s' '指令沒有對應的處理函式' ;;
+    'short option must be a single dash and one letter') printf '%s' '短選項必須是「-」加一個字母' ;;
+    'did you mean') printf '%s' '你是想寫' ;;
+    'usage') printf '%s' '用法' ;;
     'invalid variable name') printf '%s' '非法的變數名稱' ;;
     'long option must start with --') printf '%s' '長選項必須以 -- 開頭' ;;
-    'short option must be a single dash and one letter') printf '%s' '短選項必須是「-」加一個字母' ;;
     'duplicate option') printf '%s' '選項重複註冊' ;;
     'option does not take a value') printf '%s' '該選項不接受值' ;;
     'option requires a value') printf '%s' '選項需要一個值' ;;
@@ -102,6 +104,8 @@ _sk_msg_lookup_shellkit() {
     'invalid JSON response') printf '%s' '非法的 JSON 回應' ;;
     'JSON path not found') printf '%s' '找不到 JSON 路徑' ;;
     'invalid lock name') printf '%s' '非法的鎖名' ;;
+    'lock directory cannot be created') printf '%s' '鎖目錄無法創建' ;;
+    'lock directory is not writable') printf '%s' '鎖目錄不可寫' ;;
     'removing stale lock') printf '%s' '回收殘留鎖' ;;
     'another instance is running') printf '%s' '已有另一個實例在執行' ;;
     'lock is held by another process') printf '%s' '鎖被另一個程序持有' ;;
@@ -218,7 +222,6 @@ _sk_msg_lookup_shellkit() {
     'update an installed shellkit') printf '%s' '更新已安裝的 shellkit' ;;
     'AI clients') printf '%s' 'AI 客戶端' ;;
     'install the AI skill into an AI client') printf '%s' '把 AI skill 裝進 AI 客戶端' ;;
-    'usage') printf '%s' '用法' ;;
     'skipped a path outside the install directory') printf '%s' '跳過了安裝目錄之外的路徑：' ;;
     'refusing to remove through a symlink') printf '%s' '拒絕順著符號連結刪除' ;;
     'the target is a symlink, left alone') printf '%s' '目標是符號連結，保持原樣' ;;

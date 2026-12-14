@@ -105,6 +105,22 @@ _sk_str_upper() {
   fi
 }
 
+# sk_out VAR VALUE —— 带保留名校验的出参写入
+# @brief 替代裸 printf -v：撞上库保留名（__v __out 等）时返回 2，
+#   避免 printf -v 静默写进被调方局部变量的坑。
+# @param VAR 出参变量名（不能用库保留名）
+# @param VALUE 要写入的值
+# @exitcode 0 写入成功
+# @exitcode 2 变量名非法或撞上保留名
+# @stability stable
+sk_out() {
+  local __target=${1:-} __value=${2-}
+  _sk_need_args "$#" 2 "sk_out VAR VALUE" || return $?
+  _sk_check_out_name "$__target" || return $?
+  printf -v "$__target" '%s' "$__value"
+  return 0
+}
+
 # str_trim VAR —— 去掉首尾空白，原地改写该变量
 # @exitcode 0 成功
 # @exitcode 2 参数错（变量名非法或用了库保留名）

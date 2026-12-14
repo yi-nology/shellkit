@@ -1180,3 +1180,19 @@ POSIX 子集与主库同一口径（返回码、文件布局一致）。
 
 判据：`tests/test_proc.sh`（不安全目录 / 异常 pid / 身份不符，均做了变异自证）、
 `tests/posix_smoke.sh`（设备侧同三条）、`tests/test_archive.sh` CASE 14（故障注入）。
+
+### 1.13.0 → 1.14.0：会改变结果的行为变化（confirm 返回码扩展）
+
+| 函数 | 旧行为 | 新行为 | 迁移建议 |
+|---|---|---|---|
+| `confirm` | 非交互取默认值返回 0/1（与「用户真实回答」同构） | 非交互取默认值返回 **4**（新增码），调用方可区分 | 用 `confirm` 做危险确认的地方：检查 `rc=4` 时走「非交互默认」分支 |
+| `lock_held` | 不变（仍输出 PID） | 不变 | 新增 `lock_pid` 只输出 PID，布尔检查建议用 `lock_pid name >/dev/null` |
+| `ver_cmp` | 输出无换行 | 输出加 `\n` | `$(ver_cmp ...)` 调用方不受影响 |
+| `conf_set` | `/dev/null` 等特殊文件报 cryptic mktemp 错误 | 前置检查可写性，报清晰错误 | 无迁移需要 |
+
+新增 API（纯增量，可忽略）：
+- `lock_pid NAME` —— 只输出持有者 pid
+- `sk_out VAR VALUE` —— 带保留名校验的出参写入
+- `tools/check_traps.sh` —— 静态扫 bash 陷阱（中文粘连 / bash4 语法 / set-e 链尾）
+
+判据：`tests/test_lock.sh`、`tests/test_prompt.sh`、`tests/test_ver.sh`、`tests/test_config.sh`。

@@ -249,15 +249,26 @@ ask_multi() {
 
 # confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
 # @exitcode 0 用户答 y
+# confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
+# @exitcode 0 用户答 y
 # @exitcode 1 用户答 n
 # @exitcode 2 参数错，或连续三次都不是 y/n
 # @exitcode 3 非交互且没有默认值，或超时且没有默认值
+# @exitcode 4 非交互取了默认值（与「用户真实回答」可区分）
 # @exitcode 1 输入被意外关闭
 # @stability stable
 confirm() {
   local __prompt=${1:-} __default=${2:-n} __timeout=${3:-} __confirm_ans=""
+  local __nonint=0
   _sk_need_args "$#" 1 "confirm PROMPT [DEFAULT] [TIMEOUT]" || return $?
+  if [ "${SHELLKIT_NONINTERACTIVE:-0}" = "1" ] || [ ! -t 0 ]; then
+    __nonint=1
+  fi
   _sk_ask_yn_raw __confirm_ans "$__prompt" "$__default" "$__timeout" || return $?
+  if [ "$__nonint" = "1" ]; then
+    # 非交互取了默认值：返回 4 让调用方能与「用户真实回答」区分
+    return 4
+  fi
   if [ "$__confirm_ans" = "y" ]; then
     return 0
   fi

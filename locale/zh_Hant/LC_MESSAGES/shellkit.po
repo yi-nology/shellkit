@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: shellkit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 11:15+0800\n"
+"POT-Creation-Date: 2026-12-14 14:50+0800\n"
 "PO-Revision-Date: 2026-11-08 00:00+0800\n"
 "Last-Translator: shellkit contributors\n"
 "Language-Team: shellkit contributors\n"
@@ -119,14 +119,20 @@ msgstr "沒有這個指令"
 msgid "command has no handler"
 msgstr "指令沒有對應的處理函式"
 
+msgid "short option must be a single dash and one letter"
+msgstr "短選項必須是「-」加一個字母"
+
+msgid "did you mean"
+msgstr "你是想寫"
+
+msgid "usage"
+msgstr "用法"
+
 msgid "invalid variable name"
 msgstr "非法的變數名稱"
 
 msgid "long option must start with --"
 msgstr "長選項必須以 -- 開頭"
-
-msgid "short option must be a single dash and one letter"
-msgstr "短選項必須是「-」加一個字母"
 
 msgid "duplicate option"
 msgstr "選項重複註冊"
@@ -312,6 +318,12 @@ msgstr "找不到 JSON 路徑"
 
 msgid "invalid lock name"
 msgstr "非法的鎖名"
+
+msgid "lock directory cannot be created"
+msgstr "鎖目錄無法創建"
+
+msgid "lock directory is not writable"
+msgstr "鎖目錄不可寫"
 
 msgid "removing stale lock"
 msgstr "回收殘留鎖"
@@ -663,9 +675,6 @@ msgstr "AI 客戶端"
 
 msgid "install the AI skill into an AI client"
 msgstr "把 AI skill 裝進 AI 客戶端"
-
-msgid "usage"
-msgstr "用法"
 
 msgid "skipped a path outside the install directory"
 msgstr "跳過了安裝目錄之外的路徑："

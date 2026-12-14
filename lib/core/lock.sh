@@ -136,7 +136,7 @@ _sk_lock_hook() {
 # @exitcode 3 别人正持有（超时或僵锁）
 # @stability stable
 lock_acquire() {
-  local __name=${1:-} __wait=${2:-0} __dir __i=0 __stale_tries=0
+  local __name=${1:-} __wait=${2:-0} __dir __i=0 __stale_tries=0 __parent=""
   if ! _sk_lock_name_ok "$__name"; then
     log_error "$(_t 'invalid lock name'): $__name"
     return "$SK_USAGE"
@@ -145,6 +145,18 @@ lock_acquire() {
     '' | *[!0-9]*) __wait=0 ;;
   esac
   __dir=$(_sk_lock_path "$__name")
+  # 先查父目录可建/可写：建不出来时不能误报「别人正持有」
+  __parent=$(dirname "$__dir")
+  if [ ! -d "$__parent" ]; then
+    if ! mkdir -p "$__parent" 2>/dev/null; then
+      log_error "$(_t 'lock directory cannot be created'): $__parent"
+      return "$SK_PRECOND"
+    fi
+  fi
+  if [ ! -w "$__parent" ]; then
+    log_error "$(_t 'lock directory is not writable'): $__parent"
+    return "$SK_PRECOND"
+  fi
 
   while :; do
     if _sk_lock_try "$__dir"; then

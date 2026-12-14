@@ -23,6 +23,7 @@
 - `require_bash` MAJOR [MINOR] —— 当前 bash 版本是否达标；不达标返回 SK_PRECOND(3)
 ## str
 
+- `sk_out` 替代裸 printf -v：撞上库保留名（__v __out 等）时返回 2，   避免 printf -v 静默写进被调方局部变量的坑。
 - `str_trim` VAR —— 去掉首尾空白，原地改写该变量
 - `str_lower` VAR —— 转小写，原地改写该变量（3.2 没有大写展开语法）
 - `str_upper` VAR —— 转大写，原地改写该变量（3.2 没有大写展开语法）
@@ -197,7 +198,7 @@
 - `ask_yn` VAR PROMPT [DEFAULT=y] [TIMEOUT] —— 结果写入 y 或 n
 - `ask_choice` VAR PROMPT "a|b|c" [DEFAULT] [TIMEOUT] —— 多选一；超时或 EOF 回退默认值
 - `ask_multi` （空格分隔，如 "1 3 5"），不是候选项的内容 —— 按序号取内容是调用方的事。
-- `confirm` PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
+- `confirm` PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码 confirm PROMPT [DEFAULT=n] [TIMEOUT] —— 只返回码
 ## cli
 
 - `cli_group` TITLE —— 后续注册的命令归入该分组

@@ -44,7 +44,7 @@ conf_load_dotenv	0,2,3	active	-	probe	0	-	stable
 conf_set	0,1,2,3	active	-	probe	0	-	stable
 conf_source	0,2,3	active	-	probe	0	-	stable
 conf_unset	0,1,2	active	-	probe	0	-	stable
-confirm	0,1,2,3	active	-	probe	0,1	-	stable
+confirm	0,1,2,3,4	active	1.14.0	probe	0,1,4	-	stable
 die	0,2	active	-	skip	-	会 exit 进程（退出码由参数决定，不在 @exitcode 承诺集合里）	experimental
 fail	0,2,其他	active	-	probe	0,2,7	-	stable
 fs_atomic_copy	0,1,2	active	-	probe	0	-	stable
@@ -152,6 +152,7 @@ scaffold_run_hook	0,1,2	active	-	probe	0	-	experimental
 scaffold_vars_get	0,1	active	-	probe	0	-	experimental
 scaffold_vars_list	0	active	-	probe	0	-	experimental
 scaffold_vars_set	0,2	active	-	probe	0	-	stable
+sk_out	0,2	active	-	probe	0,2	-	stable
 status_emit	0	active	-	probe	0	-	stable
 status_extra	0	active	-	probe	0	-	experimental
 status_is_machine	0,1	active	-	probe	0,1	-	experimental
