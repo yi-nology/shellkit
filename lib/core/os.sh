@@ -447,8 +447,16 @@ _sk_pkg_mgr_full() {
     printf '%s\n' "${SK_PKG_MGR_FULL}"
     return 0
   fi
-  # 与 _sk_pkg_mgr 同一份候选与排序（含 pacman/brew），行为不再分叉
-  _sk_pkg_mgr
+  # apt 优先的兜底表（含 pacman/brew）——与 _sk_pkg_mgr 的「发行版感知排序」
+  # 语义分家：full 答的是「装了哪个就用哪个（debian 系优先）」，
+  # mgr 答的是「本发行版的正主是谁」。既有测试断的就是 full 的 apt 优先序。
+  local __m
+  for __m in apt-get dnf yum zypper pacman apk brew; do
+    command -v "$__m" >/dev/null 2>&1 || continue
+    printf '%s\n' "$__m"
+    return 0
+  done
+  return 1
 }
 
 # os_pkg_manager_full —— 本机包管理器名（含 pacman/brew）

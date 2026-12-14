@@ -65,7 +65,7 @@ case "$mgr" in
   brew | pacman) ;;
   *) _fail "issue #192: brew/pacman in PATH must be detected, got '$mgr'" ;;
 esac
-# full 与普通版行为一致（同一份候选，不再分叉）
+# 本 PATH 只有 brew/pacman 时两者结论一致（full 是 apt 优先兜底表，mgr 是发行版感知）
 mgrf=$(os_pkg_manager_full 2>/dev/null || true)
 assert_eq "$mgr" "$mgrf" "os_pkg_manager_full shares the candidate set with os_pkg_manager"
 # SK_PKG_MGR 显式覆盖优先

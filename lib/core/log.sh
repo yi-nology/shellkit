@@ -165,7 +165,7 @@ _sk_log_file_path() {
   fi
   case "$__tpl" in
     *%*)
-      if [ -n "${_SK_LOG_FILE_EXPANDED:-}" ] && [ -n "${_SK_LOG_FILE_AT:-}" ]         && [ $((SECONDS - _SK_LOG_FILE_AT)) -lt 60 ]; then
+      if [ -n "${_SK_LOG_FILE_EXPANDED:-}" ] && [ -n "${_SK_LOG_FILE_AT:-}" ] && [ $((SECONDS - _SK_LOG_FILE_AT)) -lt 60 ]; then
         __exp=$_SK_LOG_FILE_EXPANDED
       else
         __exp=$(date "+$__tpl" 2>/dev/null) || __exp=$__tpl

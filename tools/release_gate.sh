@@ -125,9 +125,9 @@ _gate_one() {
   __out=$(gh api -X GET "repos/$GATE_REPO/commits/$SHA/check-runs" \
     -f check_name="$__name" -f filter=latest -f per_page=100 \
     --jq 'if .total_count == 0 then "MISSING" else .check_runs[0].status + "/" + (.check_runs[0].conclusion // "none") + "\t" + (.check_runs[0].details_url // "") end' 2>/dev/null) || {
-    printf 'QUERY_FAILED'
-    return 0
-  }
+      printf 'QUERY_FAILED'
+      return 0
+    }
   printf '%s' "$__out"
 }
 
