@@ -120,3 +120,15 @@ assert_exit_code 3 lock_acquire ALIVE 0
 kill "$_alive" 2>/dev/null || true
 wait "$_alive" 2>/dev/null || true
 rm -rf "$adir"
+
+# ---------------------------------------------------------------------------
+# lock_pid（issue #189）：只输出持有者 PID；没锁时 1 + 空输出
+# ---------------------------------------------------------------------------
+lock_acquire LPID >/dev/null 2>&1 || true
+assert_eq "$$" "$(lock_pid LPID)" "lock_pid prints the holder pid"
+rc=0
+out=$(lock_pid LPID_NO_SUCH 2>/dev/null) || rc=$?
+assert_eq "1" "$rc" "lock_pid exits 1 when the lock does not exist"
+assert_eq "" "$out" "lock_pid prints nothing when the lock does not exist"
+assert_exit_code 2 lock_pid "bad name!"
+lock_release LPID >/dev/null 2>&1
