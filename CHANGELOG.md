@@ -2,6 +2,11 @@
 本文件由 `tools/release.sh` 在发版时自动追加，已发布的小节不要手改。
 最新的在最前面。每一条对应一个提交 —— 要看「为什么」而不是「改了什么」，读 `docs/MIGRATING.md`。
 
+## 1.15.0 — 2026-12-15
+
+5cfe0c5 feat(tools): find_shellkit.sh —— shellkit 发现与加载（各 toolbox 可整文件拷贝）
+44e8bba feat(tools): find_shellkit.sh 增加 use_toolbox 组合复用入口
+
 ## 1.14.0 — 2026-12-14
 
 3b76f42 fix: 修复 issue #192-#195 —— 包管理器探测/cli_opt 参数位/网络退出码/日志模板
